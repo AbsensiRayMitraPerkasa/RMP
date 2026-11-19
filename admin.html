@@ -433,6 +433,7 @@
           <span><i style="background:var(--red-bg); box-shadow:inset 0 0 0 1px var(--red-text);"></i>Alpa (tidak absen &amp; tidak ijin)</span>
           <span><i style="background:var(--tan)"></i>Ijin Disetujui</span>
         </div>
+        <button class="btn btn-navy" id="btn-unduh-matriks" style="width:auto; margin-bottom:12px;">Unduh Excel</button>
         <div class="matriks-scroll">
           <table class="tabel-matriks-absensi">
             <colgroup id="absensi-matriks-colgroup"></colgroup>
@@ -1666,19 +1667,18 @@ function aturStickyHeaderMatriks() {
 }
 window.addEventListener('resize', aturStickyHeaderMatriks);
 
-async function muatMatriksAbsensi() {
-  const thead = document.getElementById('absensi-matriks-thead');
-  const tbody = document.getElementById('absensi-matriks-tbody');
-  tbody.innerHTML = '<tr><td class="muted">Memuat...</td></tr>';
-
+// Dipakai bersama oleh render tabel (muatMatriksAbsensi) & export Excel
+// (unduhMatriksKehadiranExcel) supaya urutan baris, pemetaan absensi/ijin,
+// dan daftar tanggal selalu identik antara yang tampil di web dan yang diunduh.
+async function ambilDataMatriksAbsensi(bulan, tahun) {
   const [resKaryawan, resAbsensi, resIjin] = await Promise.all([
     api('getDaftarKaryawanAdmin', { password: adminPassword }),
-    api('daftarAbsensiDetailAdmin', { password: adminPassword, bulan: filterBulan, tahun: filterTahun }),
-    api('daftarIjinDisetujuiPeriodeAdmin', { password: adminPassword, bulan: filterBulan, tahun: filterTahun }),
+    api('daftarAbsensiDetailAdmin', { password: adminPassword, bulan, tahun }),
+    api('daftarIjinDisetujuiPeriodeAdmin', { password: adminPassword, bulan, tahun }),
   ]);
-  if (!resKaryawan.sukses) return showToast(resKaryawan.pesan, false);
-  if (!resAbsensi.sukses) return showToast(resAbsensi.pesan, false);
-  if (!resIjin.sukses) return showToast(resIjin.pesan, false);
+  if (!resKaryawan.sukses) throw new Error(resKaryawan.pesan);
+  if (!resAbsensi.sukses) throw new Error(resAbsensi.pesan);
+  if (!resIjin.sukses) throw new Error(resIjin.pesan);
 
   const daftarKaryawan = (resKaryawan.daftar || [])
     .sort((a, b) => peringkatBagianMatriks(a.bagianKerja) - peringkatBagianMatriks(b.bagianKerja)
@@ -1689,8 +1689,24 @@ async function muatMatriksAbsensi() {
   const ijinSet = new Set();
   (resIjin.daftar || []).forEach(r => { ijinSet.add(r.nama + '|' + r.tanggalIjin); });
 
-  const jumlahHari = new Date(filterTahun, filterBulan, 0).getDate();
+  const jumlahHari = new Date(tahun, bulan, 0).getDate();
   const tanggalList = Array.from({ length: jumlahHari }, (_, i) => i + 1);
+
+  return { daftarKaryawan, absensiMap, ijinSet, tanggalList };
+}
+
+async function muatMatriksAbsensi() {
+  const thead = document.getElementById('absensi-matriks-thead');
+  const tbody = document.getElementById('absensi-matriks-tbody');
+  tbody.innerHTML = '<tr><td class="muted">Memuat...</td></tr>';
+
+  let data;
+  try {
+    data = await ambilDataMatriksAbsensi(filterBulan, filterTahun);
+  } catch (e) {
+    return showToast(e.message, false);
+  }
+  const { daftarKaryawan, absensiMap, ijinSet, tanggalList } = data;
 
   // table-layout:fixed + colgroup eksplisit supaya lebar tiap kolom tanggal
   // sama persis (sebelumnya kolom tanggal 01 melebar sendiri karena auto
@@ -1727,6 +1743,102 @@ async function muatMatriksAbsensi() {
     ? gabungDenganPemisah(daftarKaryawan, totalKolom, renderBarisMatriks, 'Karyawan Nonaktif')
     : '<tr><td colspan="' + totalKolom + '" class="muted">Tidak ada data.</td></tr>';
 }
+
+// Warna sel Excel disalin persis dari CSS .sel-alpa/.sel-ijin/.nama-nonaktif/
+// tr.group-sep di atas, dan ditulis lewat xlsx-js-style (bukan SheetJS gratis
+// biasa - lihat tag <script> di <head> - karena cuma fork ini yang bisa nulis
+// fill/font color ke file .xlsx).
+const GAYA_SEL_ALPA = { fill: { patternType: 'solid', fgColor: { rgb: 'FDECEA' } }, font: { color: { rgb: 'D5453A' } } };
+const GAYA_SEL_IJIN = { fill: { patternType: 'solid', fgColor: { rgb: 'E4D9C4' } }, font: { color: { rgb: '8A7A5C' } } };
+const GAYA_PEMISAH = { fill: { patternType: 'solid', fgColor: { rgb: 'EAF0F6' } }, font: { color: { rgb: '17385C' }, bold: true } };
+const GAYA_NONAKTIF_NAMA = { font: { color: { rgb: 'D5453A' }, bold: true } };
+const GAYA_HEADER_MATRIKS = { font: { bold: true }, alignment: { horizontal: 'center' } };
+
+// Setiap sel ditulis dengan tipe 's' (teks) + format angka "@" (Text) secara
+// eksplisit, bukan dibiarkan auto-detect - supaya Excel tidak pernah menebak
+// "08:00" sebagai nilai jam desimal atau "01" sebagai angka lalu mengubah
+// tampilannya sendiri (penyebab paling umum keluhan "isi Excel berubah pas
+// dibuka" untuk rekap jam kerja seperti ini).
+function selTeksExcel(ws, baris0, kolom0, nilai, gaya) {
+  const alamat = XLSX.utils.encode_cell({ r: baris0, c: kolom0 });
+  ws[alamat] = { t: 's', v: nilai == null ? '' : String(nilai), z: '@' };
+  if (gaya) ws[alamat].s = gaya;
+}
+
+async function unduhMatriksKehadiranExcel() {
+  const data = await ambilDataMatriksAbsensi(filterBulan, filterTahun);
+  const { daftarKaryawan, absensiMap, ijinSet, tanggalList } = data;
+  if (!daftarKaryawan.length) { showToast('Tidak ada data karyawan untuk diunduh.', false); return; }
+
+  const aktif = daftarKaryawan.filter(k => k.status !== 'nonaktif');
+  const nonaktif = daftarKaryawan.filter(k => k.status === 'nonaktif');
+  const totalKolom = 2 + tanggalList.length * 2;
+
+  const ws = {};
+  selTeksExcel(ws, 0, 0, 'Nama', GAYA_HEADER_MATRIKS);
+  selTeksExcel(ws, 0, 1, 'Bagian', GAYA_HEADER_MATRIKS);
+  tanggalList.forEach((d, i) => {
+    const kolom0 = 2 + i * 2;
+    selTeksExcel(ws, 0, kolom0, String(d).padStart(2, '0'), GAYA_HEADER_MATRIKS);
+    selTeksExcel(ws, 1, kolom0, 'Masuk', GAYA_HEADER_MATRIKS);
+    selTeksExcel(ws, 1, kolom0 + 1, 'Keluar', GAYA_HEADER_MATRIKS);
+  });
+
+  let baris0 = 2;
+  const tulisBarisKaryawan = (k) => {
+    selTeksExcel(ws, baris0, 0, (k.status === 'nonaktif' ? '🚫 ' : '') + k.nama, k.status === 'nonaktif' ? GAYA_NONAKTIF_NAMA : undefined);
+    selTeksExcel(ws, baris0, 1, k.bagianKerja);
+    tanggalList.forEach((d, i) => {
+      const kolom0 = 2 + i * 2;
+      const tgl = filterTahun + '-' + String(filterBulan).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      const r = absensiMap[k.nama + '|' + tgl];
+      if (r && r.jamMasuk) {
+        selTeksExcel(ws, baris0, kolom0, r.jamMasuk);
+        selTeksExcel(ws, baris0, kolom0 + 1, r.jamKeluar || '-');
+      } else if (ijinSet.has(k.nama + '|' + tgl)) {
+        selTeksExcel(ws, baris0, kolom0, 'IJIN', GAYA_SEL_IJIN);
+        selTeksExcel(ws, baris0, kolom0 + 1, '', GAYA_SEL_IJIN);
+      } else {
+        selTeksExcel(ws, baris0, kolom0, '', GAYA_SEL_ALPA);
+        selTeksExcel(ws, baris0, kolom0 + 1, '', GAYA_SEL_ALPA);
+      }
+    });
+    baris0++;
+  };
+
+  aktif.forEach(tulisBarisKaryawan);
+  let barisPemisah0 = null;
+  if (nonaktif.length) {
+    barisPemisah0 = baris0;
+    for (let c = 0; c < totalKolom; c++) selTeksExcel(ws, baris0, c, c === 0 ? 'Karyawan Nonaktif' : '', GAYA_PEMISAH);
+    baris0++;
+    nonaktif.forEach(tulisBarisKaryawan);
+  }
+
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: baris0 - 1, c: totalKolom - 1 } });
+  ws['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+    { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+    ...tanggalList.map((d, i) => ({ s: { r: 0, c: 2 + i * 2 }, e: { r: 0, c: 3 + i * 2 } })),
+  ];
+  if (barisPemisah0 != null) ws['!merges'].push({ s: { r: barisPemisah0, c: 0 }, e: { r: barisPemisah0, c: totalKolom - 1 } });
+  ws['!cols'] = [{ wch: 26 }, { wch: 18 }, ...tanggalList.flatMap(() => [{ wch: 8 }, { wch: 8 }])];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Matriks Kehadiran');
+  XLSX.writeFile(wb, 'Matriks_Kehadiran_' + kodeKlienAktif() + '_' + NAMA_BULAN[filterBulan - 1] + filterTahun + '.xlsx');
+}
+
+document.getElementById('btn-unduh-matriks').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-unduh-matriks');
+  setBusy(btn, true, 'Menyiapkan...', 'Unduh Excel');
+  try {
+    await unduhMatriksKehadiranExcel();
+  } catch (e) {
+    showToast('Gagal membuat rekap: ' + e.message, false);
+  }
+  setBusy(btn, false, '', 'Unduh Excel');
+});
 
 async function muatDashboardOperasional(action, statsId, tableId) {
   const res = await api(action, { password: adminPassword, bulan: filterBulan, tahun: filterTahun });
