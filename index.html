@@ -999,16 +999,14 @@
 const API_URL = 'https://rxmjsvzkciwgpdatgqkd.supabase.co/functions/v1/api';
 const LOGO_URL = 'icon-192.png'; 
 const KODE_KLIEN = new URLSearchParams(location.search).get('klien') || '';
-// Menu "Slip Gaji" (lihat #card-slipgaji & btn-slipgaji) baru dipakai klien
-// SOEROJO HOSPITAL - sama dengan admin.html.
-const KLIEN_SLIP_GAJI_DIIZINKAN = ['soerojo-hospital'];
+// Menu "Slip Gaji" (lihat #card-slipgaji & btn-slipgaji) tersedia semua klien
+// (sebelumnya khusus SOEROJO HOSPITAL).
 // Menu "Laporan Kejadian" (lihat #btn-goto-laporan-kejadian & #screen-laporan-kejadian)
 // baru dipakai klien SOEROJO HOSPITAL juga - sama dengan admin.html.
 const KLIEN_LAPORAN_KEJADIAN_DIIZINKAN = ['soerojo-hospital'];
 let logoKlienAktif = '';
-if (KLIEN_SLIP_GAJI_DIIZINKAN.includes(KODE_KLIEN)) {
-  document.getElementById('card-slipgaji').classList.remove('hidden');
-}
+let namaKlienAktif = '';
+document.getElementById('card-slipgaji').classList.remove('hidden');
 
 // Ikon PWA yang sudah diinstal membuka halaman tanpa query string (?klien=...).
 // Simpan link lengkap saat dibuka normal, lalu redirect otomatis ke link itu
@@ -1263,6 +1261,7 @@ async function muatInfoSistem() {
   }
   klienValid = true;
   const nama = res.namaKlien || 'Sistem Absensi Karyawan';
+  namaKlienAktif = nama;
   document.title = 'Absensi — ' + nama;
   const elLogin = document.getElementById('ttl-login');
   const elHome = document.getElementById('ttl-home');
@@ -1864,7 +1863,7 @@ async function muatSlipGajiInline() {
     '<div class="slip-sheet-head">' +
       '<div style="display:flex; align-items:center; gap:8px;">' +
         (logoKlienAktif ? '<img src="' + logoKlienAktif + '" alt="Logo" style="width:30px; height:30px; object-fit:contain; border-radius:6px;">' : '') +
-        '<div class="slip-sheet-nama-pt">PT. Ray Mitra Perkasa - Soerojo Hospital</div>' +
+        '<div class="slip-sheet-nama-pt">' + escHtmlSlip(namaKlienAktif || 'PT. Ray Mitra Perkasa') + '</div>' +
       '</div>' +
       '<div style="text-align:right;">' +
         '<div class="muted" style="font-size:10px;">Slip gaji untuk bulan</div>' +
@@ -2088,7 +2087,7 @@ document.getElementById('btn-unduh-slipgaji-pdf').addEventListener('click', asyn
   const bulanText = SLIP_NAMA_BULAN[d.bulan - 1] + ' ' + d.tahun;
   const logoRayBase64 = await muatLogoRayBase64();
   const doc = gambarSlipGajiPdf({
-    namaPerusahaan: 'PT. Ray Mitra Perkasa - Soerojo Hospital',
+    namaPerusahaan: namaKlienAktif || 'PT. Ray Mitra Perkasa',
     bulanText,
     namaKaryawan: d.nama, idKaryawan: d.idKaryawan, jabatan: d.jabatan, departemen: d.departemen,
     pendapatan: d.pendapatan, pengurangan: d.pengurangan,
