@@ -373,6 +373,7 @@
     <button data-tab="persetujuan" id="tab-btn-persetujuan" class="hidden">Persetujuan</button>
     <button data-tab="ai">Tanya AI</button>
     <button data-tab="rekap" id="tab-btn-rekap" class="hidden">Rekap Excel</button>
+    <button data-tab="rekap-patroli" id="tab-btn-rekap-patroli" class="hidden">Rekap Patroli</button>
   </nav>
 
   <main>
@@ -761,6 +762,16 @@
         <button class="btn btn-navy" id="btn-unduh-rekap" style="width:auto;">Unduh Excel</button>
       </div>
     </section>
+
+    <section class="tabpanel" id="tab-rekap-patroli">
+      <div class="panel">
+        <div class="section-title">Rekap Patroli (Excel)</div>
+        <p class="muted" style="font-size:13px; margin-top:-6px;">Mengunduh rekap patroli untuk bulan &amp; tahun yang sedang difilter di atas, disaring per titik/pos. Khusus Admin Ray.</p>
+        <label>Titik/Pos</label>
+        <select id="rekap-patroli-titik"><option value="">Semua Titik/Pos</option></select>
+        <button class="btn btn-navy" id="btn-unduh-rekap-patroli" style="width:auto;">Unduh Excel</button>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -1055,7 +1066,7 @@ function masukKeApp(lokasiKoordinatorAktif) {
   // koordinator sengaja dibatasi ke pengawasan dashboard + Persetujuan saja).
   // "Persetujuan" terbuka untuk Admin Ray maupun Koordinator Lapangan.
   // Admin Klien tidak melihat satu pun dari ketiganya.
-  ['tab-btn-kelola', 'tab-btn-rekap'].forEach((id) => {
+  ['tab-btn-kelola', 'tab-btn-rekap', 'tab-btn-rekap-patroli'].forEach((id) => {
     document.getElementById(id).classList.toggle('hidden', !adalahRay);
   });
   document.getElementById('tab-btn-persetujuan').classList.toggle('hidden', !adalahInternal);
@@ -1125,6 +1136,7 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (btn.dataset.tab === 'persetujuan') muatPersetujuan();
   if (btn.dataset.tab === 'kelola') { muatKelola('karyawan'); initQrWeb(); }
   if (btn.dataset.tab === 'rekap') muatLokasiRekap();
+  if (btn.dataset.tab === 'rekap-patroli') muatTitikPosRekapPatroli();
   if (btn.dataset.tab === 'penilaian') aturBagianPenilaianDefault().then(muatPenilaian);
 });
 
@@ -3129,6 +3141,38 @@ async function muatLokasiRekap() {
   sel.innerHTML = '<option value="">Semua Lokasi</option>' +
     daftar.map(l => '<option value="' + l.nama + '">' + l.nama + '</option>').join('');
 }
+// ---------- REKAP EXCEL PATROLI (khusus Admin Ray) ----------
+async function muatTitikPosRekapPatroli() {
+  const sel = document.getElementById('rekap-patroli-titik');
+  const res = await api('getDaftarTitikPatroliAdmin', { password: adminPassword });
+  const daftar = (res.sukses && res.daftar) ? res.daftar : [];
+  sel.innerHTML = '<option value="">Semua Titik/Pos</option>' +
+    daftar.map(t => '<option value="' + t.namaPos + '">' + t.namaPos + '</option>').join('');
+}
+document.getElementById('btn-unduh-rekap-patroli').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-unduh-rekap-patroli');
+  const titikPilihan = document.getElementById('rekap-patroli-titik').value;
+  setBusy(btn, true, 'Menyiapkan...', 'Unduh Excel');
+  const res = await api('daftarPatroliDetailAdmin', { password: adminPassword, bulan: filterBulan, tahun: filterTahun });
+  setBusy(btn, false, '', 'Unduh Excel');
+  if (!res.sukses) return showToast(res.pesan, false);
+  let daftar = res.daftar || [];
+  if (titikPilihan) daftar = daftar.filter(r => r.namaPos === titikPilihan);
+  if (!daftar.length) return showToast('Tidak ada data patroli untuk titik/pos & periode ini.', false);
+
+  const rows = daftar.map(r => ({
+    Tanggal: r.tanggal, Nama: r.nama, 'Status Karyawan': r.status === 'nonaktif' ? 'Nonaktif' : 'Aktif',
+    'Titik/Pos': r.namaPos, Jam: r.waktu || '', 'Akurasi GPS (m)': r.akurasi != null ? r.akurasi : '',
+    Catatan: r.catatan || '', Foto: r.fotoUrl || '',
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Rekap Patroli');
+  const namaTitikFile = titikPilihan ? titikPilihan.replace(/[^a-z0-9]+/gi, '_') : 'SemuaTitik';
+  const namaFile = 'Rekap_Patroli_' + kodeKlienAktif() + '_' + namaTitikFile + '_' + NAMA_BULAN[filterBulan - 1] + filterTahun + '.xlsx';
+  XLSX.writeFile(wb, namaFile);
+});
+
 // ---------- REKAP EXCEL ALA TEMPLATE (khusus KEMENAG PROV JATENG) ----------
 // Meniru struktur file template "REKAP ABSENSI HWI <bulan>" yang dipelajari
 // 2026-10-31: 3 jenis sheet (ringkasan per orang, matriks keterlambatan, detail
