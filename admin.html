@@ -3271,12 +3271,17 @@ function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
     const baris0Pertama = barisAwalData - 1;
     const totalTitikUnikBulan = infoRonde.reduce((s, rd) => s + new Set(rd.catatan.map(c => c.namaPos)).size, 0);
     const totalSeharusnyaBulan = daftarRonde.length * totalTitik;
-    const persentaseBulanan = totalSeharusnyaBulan > 0 ? (totalTitikUnikBulan / totalSeharusnyaBulan) * 100 : 0;
+    const rasioBulanan = totalSeharusnyaBulan > 0 ? totalTitikUnikBulan / totalSeharusnyaBulan : 0;
     setRumus(baris0Pertama, 9, 'SUM(G' + barisAwalData + ':G' + barisAkhirData + ')', totalTitikUnikBulan);
     setRumus(baris0Pertama, 10, 'SUM(I' + barisAwalData + ':I' + barisAkhirData + ')', totalSeharusnyaBulan);
     const alamatJ = XLSX.utils.encode_cell({ r: baris0Pertama, c: 9 });
     const alamatK = XLSX.utils.encode_cell({ r: baris0Pertama, c: 10 });
-    setRumus(baris0Pertama, 11, alamatJ + '/' + alamatK + '*100', persentaseBulanan);
+    // Rumusnya rasio polos (0-1), BUKAN dikali 100 - format sel '0%' di bawah
+    // yang mengalikan 100 & menampilkan tanda % saat dibuka di Excel, supaya
+    // benar-benar dikenali sebagai tipe persentase (bisa disortir/dibandingkan
+    // dengan benar), bukan cuma angka biasa yang kelihatan seperti persentase.
+    setRumus(baris0Pertama, 11, alamatJ + '/' + alamatK, rasioBulanan);
+    ws[XLSX.utils.encode_cell({ r: baris0Pertama, c: 11 })].z = '0%';
   }
 
   // Styling replika template: border medium mengotaki tiap ronde (garis
