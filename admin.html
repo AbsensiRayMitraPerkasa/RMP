@@ -3229,7 +3229,7 @@ function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
         '', '', '', '', '', '',
       ]);
     }
-    infoRonde.push({ barisAwalExcel, barisAkhirExcel: baris.length, jumlahPatroli });
+    infoRonde.push({ barisAwalExcel, barisAkhirExcel: baris.length, catatan: rd.catatan });
   });
 
   const ws = XLSX.utils.aoa_to_sheet(baris);
@@ -3240,29 +3240,40 @@ function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
     ws[XLSX.utils.encode_cell({ r: baris0, c: kolom0 })] = { t: 'n', v: nilai };
   };
 
-  // Kolom G/H per ronde = rumus persis seperti template asli (COUNTA/COUNTBLANK
-  // atas rentang baris LOKASI PATROLI ronde itu), bukan angka statis - supaya
-  // kalau user edit manual data mentahnya di Excel, hasilnya ikut update.
+  // Kolom G (JMLH PATROLI) = JUMLAH TITIK UNIK yang didatangi ronde ini, BUKAN
+  // jumlah scan mentah - satu titik yang di-scan 3x cuma dihitung 1 (disepakati
+  // user 2026-12-01). Rumus hitung-nilai-unik Excel (tanpa perlu CSE/array-enter):
+  // SUMPRODUCT((range<>"")/COUNTIF(range,range&"")) - tiap sel non-kosong
+  // menyumbang 1/(jumlah kemunculan nilai itu di range), jadi total per
+  // kelompok duplikat = 1; sel kosong menyumbang 0 (aman, tidak #DIV/0 karena
+  // COUNTIF(range,"") selalu >=1 kalau memang ada sel kosong di range itu).
+  // Kolom H (KOSONG) = SEHARUSNYA - G (titik yang BELUM didatangi ronde ini).
   // Kolom I (SEHARUSNYA) tetap angka tetap, sama seperti template (bukan rumus).
-  infoRonde.forEach(({ barisAwalExcel, barisAkhirExcel, jumlahPatroli }) => {
+  infoRonde.forEach(({ barisAwalExcel, barisAkhirExcel, catatan }) => {
     const baris0 = barisAwalExcel - 1;
     const rentang = 'C' + barisAwalExcel + ':C' + barisAkhirExcel;
-    setRumus(baris0, 6, 'COUNTA(' + rentang + ')', jumlahPatroli);
-    setRumus(baris0, 7, 'COUNTBLANK(' + rentang + ')', Math.max(0, totalTitik - jumlahPatroli));
+    const titikUnik = new Set(catatan.map(c => c.namaPos)).size;
+    setRumus(baris0, 6, 'SUMPRODUCT((' + rentang + '<>"")/COUNTIF(' + rentang + ',' + rentang + '&""))', titikUnik);
+    const alamatG = XLSX.utils.encode_cell({ r: baris0, c: 6 });
+    const alamatI = XLSX.utils.encode_cell({ r: baris0, c: 8 });
+    setRumus(baris0, 7, 'MAX(' + alamatI + '-' + alamatG + ',0)', Math.max(0, totalTitik - titikUnik));
     setNilai(baris0, 8, totalTitik);
   });
 
   // Kolom J/K/L cuma ditulis SEKALI di baris data pertama (sama seperti
-  // template), rumusnya mencakup seluruh rentang baris data di sheet ini.
+  // template). J = total titik unik tercapai digabung semua ronde (SUM atas
+  // kolom G yang hanya terisi di baris pertama tiap ronde, baris lain di
+  // kolom G kosong jadi otomatis diabaikan SUM). K = SUM atas kolom I dengan
+  // pola sama (= jumlah ronde x totalTitik).
   if (infoRonde.length) {
     const barisAwalData = infoRonde[0].barisAwalExcel;
     const barisAkhirData = infoRonde[infoRonde.length - 1].barisAkhirExcel;
     const baris0Pertama = barisAwalData - 1;
-    const totalScanBulan = daftarPatroli.length;
+    const totalTitikUnikBulan = infoRonde.reduce((s, rd) => s + new Set(rd.catatan.map(c => c.namaPos)).size, 0);
     const totalSeharusnyaBulan = daftarRonde.length * totalTitik;
-    const persentaseBulanan = totalSeharusnyaBulan > 0 ? (totalScanBulan / totalSeharusnyaBulan) * 100 : 0;
-    setRumus(baris0Pertama, 9, 'COUNTA(C' + barisAwalData + ':C' + barisAkhirData + ')', totalScanBulan);
-    setRumus(baris0Pertama, 10, 'COUNTA(B' + barisAwalData + ':B' + barisAkhirData + ')', totalSeharusnyaBulan);
+    const persentaseBulanan = totalSeharusnyaBulan > 0 ? (totalTitikUnikBulan / totalSeharusnyaBulan) * 100 : 0;
+    setRumus(baris0Pertama, 9, 'SUM(G' + barisAwalData + ':G' + barisAkhirData + ')', totalTitikUnikBulan);
+    setRumus(baris0Pertama, 10, 'SUM(I' + barisAwalData + ':I' + barisAkhirData + ')', totalSeharusnyaBulan);
     const alamatJ = XLSX.utils.encode_cell({ r: baris0Pertama, c: 9 });
     const alamatK = XLSX.utils.encode_cell({ r: baris0Pertama, c: 10 });
     setRumus(baris0Pertama, 11, alamatJ + '/' + alamatK + '*100', persentaseBulanan);
