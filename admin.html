@@ -3268,9 +3268,37 @@ function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
     setRumus(baris0Pertama, 11, alamatJ + '/' + alamatK + '*100', persentaseBulanan);
   }
 
+  // Styling replika template: border medium mengotaki tiap ronde (garis
+  // pemisah horizontal cuma di baris awal & akhir ronde, garis vertikal antar
+  // kolom A-I di SETIAP baris) + header kuning muda tebal - pakai xlsx-js-style
+  // (lihat <script> xlsx di <head>, SheetJS gratis biasa tidak bisa nulis style).
+  const GARIS = { style: 'medium', color: { rgb: '000000' } };
+  const tambahStyle = (baris0, kolom0, styleBaru) => {
+    const alamat = XLSX.utils.encode_cell({ r: baris0, c: kolom0 });
+    if (!ws[alamat]) ws[alamat] = { t: 's', v: '' };
+    ws[alamat].s = Object.assign({}, ws[alamat].s, styleBaru);
+  };
+  for (let kolom0 = 0; kolom0 <= 8; kolom0++) {
+    tambahStyle(0, kolom0, { font: { bold: true }, fill: { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } }, border: { top: GARIS, bottom: GARIS, left: GARIS, right: GARIS } });
+  }
+  tambahStyle(0, 9, { font: { bold: true } });
+  tambahStyle(0, 10, { font: { bold: true } });
+  infoRonde.forEach(({ barisAwalExcel, barisAkhirExcel }) => {
+    for (let baris1 = barisAwalExcel; baris1 <= barisAkhirExcel; baris1++) {
+      const border = { left: GARIS, right: GARIS };
+      if (baris1 === barisAwalExcel) border.top = GARIS;
+      if (baris1 === barisAkhirExcel) border.bottom = GARIS;
+      for (let kolom0 = 0; kolom0 <= 8; kolom0++) tambahStyle(baris1 - 1, kolom0, { border });
+    }
+  });
+  if (infoRonde.length) {
+    tambahStyle(infoRonde[0].barisAwalExcel - 1, 9, { font: { bold: true } });
+    tambahStyle(infoRonde[0].barisAwalExcel - 1, 10, { font: { bold: true } });
+  }
+
   ws['!cols'] = [
-    { wch: 26 }, { wch: 26 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 16 },
-    { wch: 11 }, { wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 10 },
+    { wch: 30 }, { wch: 30 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 16 },
+    { wch: 12 }, { wch: 9 }, { wch: 11 }, { wch: 16 }, { wch: 18 }, { wch: 10 },
   ];
   return ws;
 }
