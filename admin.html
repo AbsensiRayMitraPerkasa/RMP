@@ -3156,14 +3156,14 @@ document.getElementById('btn-unduh-rekap-patroli').addEventListener('click', asy
   const res = await api('daftarPatroliDetailAdmin', { password: adminPassword, bulan: filterBulan, tahun: filterTahun });
   setBusy(btn, false, '', 'Unduh Excel');
   if (!res.sukses) return showToast(res.pesan, false);
-  let daftar = res.daftar || [];
+  let daftar = (res.daftar || []).filter(r => r.status !== 'nonaktif');
   if (titikPilihan) daftar = daftar.filter(r => r.namaPos === titikPilihan);
   if (!daftar.length) return showToast('Tidak ada data patroli untuk titik/pos & periode ini.', false);
 
   const rows = daftar.map(r => ({
-    Tanggal: r.tanggal, Nama: r.nama, 'Status Karyawan': r.status === 'nonaktif' ? 'Nonaktif' : 'Aktif',
+    Tanggal: r.tanggal, Nama: r.nama,
     'Titik/Pos': r.namaPos, Jam: r.waktu || '', 'Akurasi GPS (m)': r.akurasi != null ? r.akurasi : '',
-    Catatan: r.catatan || '', Foto: r.fotoUrl || '',
+    Catatan: r.catatan || '',
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
