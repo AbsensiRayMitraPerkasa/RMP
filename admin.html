@@ -3299,12 +3299,19 @@ function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
   }
   tambahStyle(0, 9, { font: { bold: true } });
   tambahStyle(0, 10, { font: { bold: true } });
-  infoRonde.forEach(({ barisAwalExcel, barisAkhirExcel }) => {
+  // Titik yang TIDAK dikunjungi ronde itu (ada di daftar 45 titik kolom B,
+  // tapi namanya tidak muncul sama sekali di kolom C ronde ini) diwarnai
+  // kuning muda - supaya langsung kelihatan titik mana yang bolong per shift.
+  const FILL_BOLONG = { patternType: 'solid', fgColor: { rgb: 'FFF2CC' } };
+  infoRonde.forEach(({ barisAwalExcel, barisAkhirExcel, catatan }) => {
+    const dikunjungi = new Set(catatan.map(c => c.namaPos));
     for (let baris1 = barisAwalExcel; baris1 <= barisAkhirExcel; baris1++) {
       const border = { left: GARIS, right: GARIS };
       if (baris1 === barisAwalExcel) border.top = GARIS;
       if (baris1 === barisAkhirExcel) border.bottom = GARIS;
       for (let kolom0 = 0; kolom0 <= 8; kolom0++) tambahStyle(baris1 - 1, kolom0, { border });
+      const i = baris1 - barisAwalExcel;
+      if (i < totalTitik && !dikunjungi.has(daftarTitik[i])) tambahStyle(baris1 - 1, 1, { fill: FILL_BOLONG });
     }
   });
   if (infoRonde.length) {
