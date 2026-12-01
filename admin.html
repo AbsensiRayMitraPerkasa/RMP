@@ -3177,56 +3177,70 @@ document.getElementById('btn-unduh-rekap-patroli').addEventListener('click', asy
   XLSX.writeFile(wb, namaFile);
 });
 
-// Evaluasi cakupan rute patroli per shift (disepakati bersama user 2026-12-01,
-// awalnya untuk klien RS Roemani Muhammadiyah - 2 shift 12 jam Pagi 07:00-19:00
-// & Malam 19:00-07:00, security kerja terus-menerus jadi SEMUA hari kalender
-// dihitung tanpa OFF). Target 100% = semua titik patroli aktif (dari dropdown
-// Titik/Pos, BUKAN dihardcode 45 - supaya otomatis benar kalau titik berubah
-// atau dipakai klien lain) didatangi minimal sekali dalam shift tersebut.
-// Shift Malam melewati tengah malam: laporan jam 00:00-06:59 dianggap bagian
-// shift Malam yang DIMULAI hari sebelumnya (bukan shift Malam hari itu sendiri).
+// Replika struktur "REKAP PATROLI RS ROEMANI AGUSTUS 2026.xlsx" yang dipelajari
+// 2026-12-01 dari template manual DPU Kota Semarang - bukan dihitung per shift
+// jam Pagi/Malam seperti dugaan awal, tapi per RONDE = kombinasi (Nama Karyawan
+// + Tanggal). Satu ronde dialokasikan tepat sejumlah totalTitik baris (atau lebih
+// kalau scan aktual > totalTitik, misal ada duplikat): kolom A diisi nama
+// karyawan berulang, kolom B diisi ULANG daftar semua titik patroli (MURNI
+// dekoratif/referensi visual, TIDAK dipetakan 1:1 ke baris C-F - sama seperti
+// template aslinya), kolom C-F diisi data scan aktual ronde itu (sisa baris
+// kosong kalau scan < totalTitik), kolom G-I (hanya baris pertama ronde) =
+// JMLH PATROLI/KOSONG/SEHARUSNYA per ronde. Kolom J-L (HANYA baris pertama
+// sheet) = total & persentase bulanan GABUNGAN seluruh ronde. Ronde yang sama
+// sekali tidak ada datanya TIDAK dihitung di pembagi (persis pola template -
+// hanya mengukur kelengkapan ronde yang benar-benar berjalan).
+// totalTitik dihitung dari dropdown Titik/Pos (BUKAN dihardcode 45) supaya
+// otomatis benar kalau jumlah titik berubah atau dipakai klien lain.
 function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
-  const totalTitik = Math.max(0, document.getElementById('rekap-patroli-titik').options.length - 1);
-  const jumlahHari = new Date(tahun, bulan, 0).getDate();
-  const mundurSatuHari = (tgl) => {
-    const [y, m, d] = tgl.split('-').map(Number);
-    const dt = new Date(y, m - 1, d - 1);
-    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
-  };
-  const setShift = {};
-  const tambahTitik = (tgl, shift, namaPos) => {
-    const kunci = tgl + '|' + shift;
-    (setShift[kunci] ??= new Set()).add(namaPos);
-  };
+  const selTitik = document.getElementById('rekap-patroli-titik');
+  const daftarTitik = Array.from(selTitik.options).slice(1).map(o => o.value);
+  const totalTitik = daftarTitik.length;
+
+  const rondeMap = {};
   daftarPatroli.forEach(r => {
-    const [h, m] = String(r.waktu || '00:00').split(':').map(Number);
-    const menit = h * 60 + m;
-    if (menit >= 420 && menit < 1140) tambahTitik(r.tanggal, 'Pagi', r.namaPos);
-    else if (menit >= 1140) tambahTitik(r.tanggal, 'Malam', r.namaPos);
-    else tambahTitik(mundurSatuHari(r.tanggal), 'Malam', r.namaPos);
+    const kunci = r.nama + '|' + r.tanggal;
+    (rondeMap[kunci] ??= { nama: r.nama, tanggal: r.tanggal, catatan: [] }).catatan.push(r);
+  });
+  const daftarRonde = Object.values(rondeMap).map(rd => ({
+    ...rd, catatan: rd.catatan.slice().sort((a, b) => String(a.waktu).localeCompare(String(b.waktu))),
+  }));
+  daftarRonde.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.nama.localeCompare(b.nama));
+
+  const totalScanBulan = daftarPatroli.length;
+  const totalSeharusnyaBulan = daftarRonde.length * totalTitik;
+  const persentaseBulanan = totalSeharusnyaBulan > 0 ? Math.round((totalScanBulan / totalSeharusnyaBulan) * 100) : 0;
+
+  const baris = [
+    ['NAMA KARYAWAN', 'TITIK SEMUA LOKASI PATROLI', 'LOKASI PATROLI', 'TANGGAL', 'JAM PATROLI', 'KETERANGAN',
+      'JMLH PATROLI', 'KOSONG', 'SEHARUSNYA',
+      'TOTAL PATROLI ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun,
+      'TOTAL SEHARUSNYA ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun, 'PERSENTASE'],
+  ];
+  let barisPertamaSheet = true;
+  daftarRonde.forEach(rd => {
+    const jumlahPatroli = rd.catatan.length;
+    const kosong = Math.max(0, totalTitik - jumlahPatroli);
+    const ukuranBlok = Math.max(totalTitik, jumlahPatroli);
+    for (let i = 0; i < ukuranBlok; i++) {
+      const scan = rd.catatan[i];
+      baris.push([
+        rd.nama, i < totalTitik ? daftarTitik[i] : '',
+        scan ? scan.namaPos : '', scan ? scan.tanggal : '', scan ? scan.waktu : '', scan ? (scan.catatan || '') : '',
+        i === 0 ? jumlahPatroli : '', i === 0 ? kosong : '', i === 0 ? totalTitik : '',
+        barisPertamaSheet && i === 0 ? totalScanBulan : '',
+        barisPertamaSheet && i === 0 ? totalSeharusnyaBulan : '',
+        barisPertamaSheet && i === 0 ? persentaseBulanan + '%' : '',
+      ]);
+      if (i === 0) barisPertamaSheet = false;
+    }
   });
 
-  const baris = [];
-  let sumPersen = 0, totalSel = 0;
-  for (let d = 1; d <= jumlahHari; d++) {
-    const tgl = tahun + '-' + String(bulan).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-    const titikPagi = (setShift[tgl + '|Pagi'] || new Set()).size;
-    const titikMalam = (setShift[tgl + '|Malam'] || new Set()).size;
-    const persenPagi = totalTitik > 0 ? Math.min(100, Math.round((titikPagi / totalTitik) * 100)) : 0;
-    const persenMalam = totalTitik > 0 ? Math.min(100, Math.round((titikMalam / totalTitik) * 100)) : 0;
-    sumPersen += persenPagi + persenMalam; totalSel += 2;
-    baris.push([tgl, titikPagi + '/' + totalTitik, persenPagi + '%', titikMalam + '/' + totalTitik, persenMalam + '%']);
-  }
-  const rataRataBulanan = totalSel > 0 ? Math.round(sumPersen / totalSel) : 0;
-
-  const ws = XLSX.utils.aoa_to_sheet([
-    ['PENILAIAN PATROLI - ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun],
-    ['Target 100% per shift = ' + totalTitik + ' titik patroli (Shift Pagi 07:00-19:00, Shift Malam 19:00-07:00)'],
-    ['Tanggal', 'Titik Dikunjungi (Pagi)', '% Pagi', 'Titik Dikunjungi (Malam)', '% Malam'],
-    ...baris,
-    ['RATA-RATA BULANAN', '', '', '', rataRataBulanan + '%'],
-  ]);
-  ws['!cols'] = [{ wch: 12 }, { wch: 22 }, { wch: 9 }, { wch: 24 }, { wch: 9 }];
+  const ws = XLSX.utils.aoa_to_sheet(baris);
+  ws['!cols'] = [
+    { wch: 26 }, { wch: 26 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 16 },
+    { wch: 11 }, { wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 10 },
+  ];
   return ws;
 }
 
