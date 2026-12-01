@@ -3207,36 +3207,67 @@ function buatSheetPenilaianPatroli(daftarPatroli, bulan, tahun) {
   }));
   daftarRonde.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.nama.localeCompare(b.nama));
 
-  const totalScanBulan = daftarPatroli.length;
-  const totalSeharusnyaBulan = daftarRonde.length * totalTitik;
-  const persentaseBulanan = totalSeharusnyaBulan > 0 ? Math.round((totalScanBulan / totalSeharusnyaBulan) * 100) : 0;
-
-  const baris = [
-    ['NAMA KARYAWAN', 'TITIK SEMUA LOKASI PATROLI', 'LOKASI PATROLI', 'TANGGAL', 'JAM PATROLI', 'KETERANGAN',
-      'JMLH PATROLI', 'KOSONG', 'SEHARUSNYA',
-      'TOTAL PATROLI ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun,
-      'TOTAL SEHARUSNYA ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun, 'PERSENTASE'],
-  ];
-  let barisPertamaSheet = true;
+  const header = ['NAMA KARYAWAN', 'TITIK SEMUA LOKASI PATROLI', 'LOKASI PATROLI', 'TANGGAL', 'JAM PATROLI', 'KETERANGAN',
+    'JMLH PATROLI', 'KOSONG', 'SEHARUSNYA',
+    'TOTAL PATROLI ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun,
+    'TOTAL SEHARUSNYA ' + NAMA_BULAN[bulan - 1].toUpperCase() + ' ' + tahun, 'PERSENTASE'];
+  const baris = [header];
+  // infoRonde dicatat sambil membangun baris supaya tahu rentang baris Excel
+  // persis per ronde (dibutuhkan untuk menulis rumus COUNTA/COUNTBLANK di
+  // bawah - SheetJS tidak mengenali string "=..." di aoa_to_sheet sebagai
+  // rumus, jadi harus ditimpa manual lewat cell.f setelah sheet terbentuk).
+  const infoRonde = [];
   daftarRonde.forEach(rd => {
     const jumlahPatroli = rd.catatan.length;
-    const kosong = Math.max(0, totalTitik - jumlahPatroli);
     const ukuranBlok = Math.max(totalTitik, jumlahPatroli);
+    const barisAwalExcel = baris.length + 1;
     for (let i = 0; i < ukuranBlok; i++) {
       const scan = rd.catatan[i];
       baris.push([
         rd.nama, i < totalTitik ? daftarTitik[i] : '',
         scan ? scan.namaPos : '', scan ? scan.tanggal : '', scan ? scan.waktu : '', scan ? (scan.catatan || '') : '',
-        i === 0 ? jumlahPatroli : '', i === 0 ? kosong : '', i === 0 ? totalTitik : '',
-        barisPertamaSheet && i === 0 ? totalScanBulan : '',
-        barisPertamaSheet && i === 0 ? totalSeharusnyaBulan : '',
-        barisPertamaSheet && i === 0 ? persentaseBulanan + '%' : '',
+        '', '', '', '', '', '',
       ]);
-      if (i === 0) barisPertamaSheet = false;
     }
+    infoRonde.push({ barisAwalExcel, barisAkhirExcel: baris.length, jumlahPatroli });
   });
 
   const ws = XLSX.utils.aoa_to_sheet(baris);
+  const setRumus = (baris0, kolom0, formula, nilaiCache) => {
+    ws[XLSX.utils.encode_cell({ r: baris0, c: kolom0 })] = { t: 'n', f: formula, v: nilaiCache };
+  };
+  const setNilai = (baris0, kolom0, nilai) => {
+    ws[XLSX.utils.encode_cell({ r: baris0, c: kolom0 })] = { t: 'n', v: nilai };
+  };
+
+  // Kolom G/H per ronde = rumus persis seperti template asli (COUNTA/COUNTBLANK
+  // atas rentang baris LOKASI PATROLI ronde itu), bukan angka statis - supaya
+  // kalau user edit manual data mentahnya di Excel, hasilnya ikut update.
+  // Kolom I (SEHARUSNYA) tetap angka tetap, sama seperti template (bukan rumus).
+  infoRonde.forEach(({ barisAwalExcel, barisAkhirExcel, jumlahPatroli }) => {
+    const baris0 = barisAwalExcel - 1;
+    const rentang = 'C' + barisAwalExcel + ':C' + barisAkhirExcel;
+    setRumus(baris0, 6, 'COUNTA(' + rentang + ')', jumlahPatroli);
+    setRumus(baris0, 7, 'COUNTBLANK(' + rentang + ')', Math.max(0, totalTitik - jumlahPatroli));
+    setNilai(baris0, 8, totalTitik);
+  });
+
+  // Kolom J/K/L cuma ditulis SEKALI di baris data pertama (sama seperti
+  // template), rumusnya mencakup seluruh rentang baris data di sheet ini.
+  if (infoRonde.length) {
+    const barisAwalData = infoRonde[0].barisAwalExcel;
+    const barisAkhirData = infoRonde[infoRonde.length - 1].barisAkhirExcel;
+    const baris0Pertama = barisAwalData - 1;
+    const totalScanBulan = daftarPatroli.length;
+    const totalSeharusnyaBulan = daftarRonde.length * totalTitik;
+    const persentaseBulanan = totalSeharusnyaBulan > 0 ? (totalScanBulan / totalSeharusnyaBulan) * 100 : 0;
+    setRumus(baris0Pertama, 9, 'COUNTA(C' + barisAwalData + ':C' + barisAkhirData + ')', totalScanBulan);
+    setRumus(baris0Pertama, 10, 'COUNTA(B' + barisAwalData + ':B' + barisAkhirData + ')', totalSeharusnyaBulan);
+    const alamatJ = XLSX.utils.encode_cell({ r: baris0Pertama, c: 9 });
+    const alamatK = XLSX.utils.encode_cell({ r: baris0Pertama, c: 10 });
+    setRumus(baris0Pertama, 11, alamatJ + '/' + alamatK + '*100', persentaseBulanan);
+  }
+
   ws['!cols'] = [
     { wch: 26 }, { wch: 26 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 16 },
     { wch: 11 }, { wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 10 },
