@@ -1663,7 +1663,27 @@ async function muatDaftarNama(percobaan) {
 
   // Cek apakah HP ini sudah pernah dipakai login sukses (bind nama)
   const bindNama = localStorage.getItem('ray_bind_nama_' + KODE_KLIEN);
-  if (bindNama) {
+  let bukaKunci = false;
+  if (bindNama && res.daftar && !res.daftar.includes(bindNama)) {
+    // Nama yang mengunci perangkat ini sudah tidak ada di daftar karyawan aktif
+    // (dihapus/diubah namanya oleh admin) -> lepas kunci lama supaya karyawan lain
+    // yang sekarang memakai HP ini tidak terjebak selamanya.
+    bukaKunci = true;
+  } else if (bindNama) {
+    // Nama masih valid, tapi admin mungkin membuka kunci ini secara manual
+    // lewat admin.html (menu "Buka Kunci Perangkat") - cek ke server.
+    const marker = localStorage.getItem('ray_bind_marker_' + KODE_KLIEN) || '1970-01-01T00:00:00Z';
+    try {
+      const cek = await api('cekBukaKunciPerangkat', { nama: bindNama, marker });
+      if (cek && cek.bukaKunci) bukaKunci = true;
+    } catch (e) { /* gagal cek koneksi -> anggap masih terkunci, jangan buka asal */ }
+  }
+
+  if (bindNama && bukaKunci) {
+    localStorage.removeItem('ray_bind_nama_' + KODE_KLIEN);
+    localStorage.removeItem('ray_bind_marker_' + KODE_KLIEN);
+    localStorage.removeItem('ray_karyawan_session_' + KODE_KLIEN);
+  } else if (bindNama) {
     sel.value = bindNama;
     sel.disabled = true;
     const lbl = document.createElement('div');
@@ -1695,6 +1715,9 @@ document.getElementById('btn-login').addEventListener('click', async () => {
   
   // Mengunci perangkat ini untuk nama yang login
   localStorage.setItem('ray_bind_nama_' + KODE_KLIEN, nama);
+  // Jam kunci dipasang - dipakai cekBukaKunciPerangkat untuk tahu apakah ada
+  // reset admin yang terjadi SETELAH ini (lihat muatDaftarNama).
+  localStorage.setItem('ray_bind_marker_' + KODE_KLIEN, new Date().toISOString());
   // Persistensi Sesi agar tidak hilang waktu reload
   localStorage.setItem('ray_karyawan_session_' + KODE_KLIEN, JSON.stringify(sesi));
   

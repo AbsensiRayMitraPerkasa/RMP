@@ -1620,6 +1620,20 @@ async function ubahStatusKaryawan(id, statusBaru) {
   if (res.sukses) muatKelola('karyawan');
 }
 
+// Membuka kunci device-bind index.html (lihat ray_bind_nama di localStorage
+// karyawan) untuk `nama` - dipakai saat HP karyawan terjebak terkunci ke nama
+// yang salah/sudah tidak berlaku. Bisa dipanggil dari tombol baris karyawan
+// (nama masih aktif), atau dari prompt manual (nama sudah dihapus/diganti).
+async function bukaKunciPerangkat(nama) {
+  if (!confirm('Buka kunci HP yang terlanjur terkunci untuk absen atas nama "' + nama + '"?\n\nKaryawan yang memegang HP itu akan bisa memilih namanya sendiri lagi setelah membuka ulang halaman absen.')) return;
+  const res = await api('resetPerangkatKaryawan', { password: adminPassword, nama });
+  showToast(res.pesan, res.sukses);
+}
+function bukaKunciPerangkatManual() {
+  const nama = prompt('Masukkan nama persis yang mengunci HP tersebut (termasuk kalau nama itu sudah dihapus/diganti dari daftar karyawan):');
+  if (nama && nama.trim()) bukaKunciPerangkat(nama.trim());
+}
+
 async function muatDashboardAbsensi() {
   const res = await api('ambilDashboardKPI', { password: adminPassword, bulan: filterBulan, tahun: filterTahun });
   if (!res.sukses) return showToast(res.pesan, false);
@@ -2270,7 +2284,8 @@ function renderBarisSatuKelola(key, cfg, d) {
       '<button class="btn btn-outline btn-sm" onclick="isiFormEdit(\'' + key + '\', \'' + d.id + '\')">Edit</button>' +
       (cfg.qr ? '<button class="btn btn-outline btn-sm" onclick="tampilkanQr(\'' + String(d[cfg.qrField] || '').replace(/'/g,"\\'") + '\', \'' + String(d[cfg.qrJudulField] || '').replace(/'/g,"\\'") + '\', \'' + (cfg.qrBadge || '') + '\')">QR</button>' : '') +
       (key === 'karyawan'
-        ? '<button class="btn btn-outline btn-sm" onclick="ubahStatusKaryawan(\'' + d.id + '\', \'' + (d.status === 'nonaktif' ? 'aktif' : 'nonaktif') + '\')">' + (d.status === 'nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button>'
+        ? '<button class="btn btn-outline btn-sm" onclick="ubahStatusKaryawan(\'' + d.id + '\', \'' + (d.status === 'nonaktif' ? 'aktif' : 'nonaktif') + '\')">' + (d.status === 'nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button>' +
+          '<button class="btn btn-outline btn-sm" onclick="bukaKunciPerangkat(\'' + String(d.nama || '').replace(/'/g,"\\'") + '\')" title="Buka kunci HP yang terlanjur terkunci ke nama ini">Buka Kunci HP</button>'
         : '') +
       '<button class="btn btn-danger btn-sm" onclick="hapusKelola(\'' + key + '\', \'' + d.id + '\')">Hapus</button>' +
     '</td></tr>';
@@ -2292,6 +2307,7 @@ function renderTabelKelola(key, box, cfg) {
     '<div class="panel">' +
       '<div class="section-title">Daftar ' + cfg.title + '</div>' +
       (cfg.qr ? '<button class="btn btn-outline" id="btn-download-semua-qr-' + key + '" style="width:auto; margin-bottom:12px;" onclick="downloadSemuaQr(\'' + key + '\')">⬇️ Download Semua QR (ZIP)</button>' : '') +
+      (key === 'karyawan' ? '<button class="btn btn-outline" style="width:auto; margin-bottom:12px;" onclick="bukaKunciPerangkatManual()" title="Untuk nama yang sudah dihapus/diganti dari daftar di bawah">🔓 Buka Kunci HP (nama lain/sudah dihapus)</button>' : '') +
       '<div class="table-scroll"><table><thead><tr>' +
         cfg.fields.map(f => '<th>' + f.label + '</th>').join('') +
         (key === 'karyawan' ? '<th>Status</th>' : '') + '<th></th>' +
