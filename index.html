@@ -619,14 +619,16 @@
 <div id="modal-konfirmasi-tidak-masuk" class="modal-overlay hidden">
   <div class="modal-sheet">
     <h3>📝 Konfirmasi Tidak Masuk</h3>
+    <div id="ktm-riwayat"></div>
+    <div class="section-lbl">Ajukan Baru</div>
     <label>Keterangan</label>
     <textarea id="ktm-keterangan" rows="3" placeholder="Alasan tidak masuk kerja..."></textarea>
-    <label>Upload File</label>
+    <label>Upload File <span class="muted">(opsional - boleh disusulkan nanti kalau suratnya belum jadi)</span></label>
     <button class="btn btn-outline" id="btn-pilih-file-ktm" type="button">📎 Pilih File</button>
     <input type="file" id="ktm-file" class="hidden">
     <div class="muted" id="ktm-nama-file" style="font-size:12px; margin:4px 0 8px;"></div>
     <button class="btn btn-navy" id="btn-kirim-ktm">Kirim</button>
-    <button class="btn btn-ghost" id="btn-batal-ktm">Batal</button>
+    <button class="btn btn-ghost" id="btn-batal-ktm">Tutup</button>
   </div>
 </div>
 
@@ -1888,16 +1890,42 @@ document.getElementById('btn-tutup-riwayat').addEventListener('click', () => {
 });
 
 let ktmFileState = null;
+let ktmLampirId = null;
+async function muatKtmRiwayat() {
+  const res = await api('daftarKonfirmasiTidakMasukSaya', { nama: sesi.nama, pin: sesi.pin });
+  renderKtmRiwayat(res.sukses ? (res.daftar || []) : []);
+}
+function renderKtmRiwayat(list) {
+  const box = document.getElementById('ktm-riwayat');
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="section-lbl">Riwayat Pengajuan Anda</div>' + list.map(d =>
+    '<div class="card" style="margin-bottom:8px;">' +
+      '<div style="font-size:13px; margin-bottom:4px;"><b>Tanggal:</b> ' + new Date(d.tanggalPengajuan).toLocaleDateString('id-ID') + '</div>' +
+      '<div style="font-size:13px; margin-bottom:4px;"><b>Keterangan:</b> ' + (d.keterangan || '-') + '</div>' +
+      '<div style="font-size:13px; margin-bottom:4px;"><b>File:</b> ' +
+        (d.linkBukti ? '<a href="' + d.linkBukti + '" target="_blank" rel="noopener">Lihat File</a>' : '⏳ Belum diupload') +
+      '</div>' +
+      (!d.linkBukti ? '<button class="btn btn-outline" style="width:auto; padding:7px 12px; font-size:12.5px; margin-top:4px;" onclick="ktmMulaiLampirkan(\'' + d.id + '\')">📎 Upload File Sekarang</button>' : '') +
+    '</div>'
+  ).join('');
+}
+function ktmMulaiLampirkan(id) {
+  ktmLampirId = id;
+  document.getElementById('ktm-file').click();
+}
 document.getElementById('btn-konfirmasi-tidak-masuk').addEventListener('click', () => {
   document.getElementById('ktm-keterangan').value = '';
   document.getElementById('ktm-nama-file').textContent = '';
   ktmFileState = null;
+  ktmLampirId = null;
   document.getElementById('modal-konfirmasi-tidak-masuk').classList.remove('hidden');
+  muatKtmRiwayat();
 });
 document.getElementById('btn-batal-ktm').addEventListener('click', () => {
   document.getElementById('modal-konfirmasi-tidak-masuk').classList.add('hidden');
 });
 document.getElementById('btn-pilih-file-ktm').addEventListener('click', () => {
+  ktmLampirId = null;
   document.getElementById('ktm-file').click();
 });
 document.getElementById('ktm-file').addEventListener('change', (e) => {
@@ -1905,8 +1933,18 @@ document.getElementById('ktm-file').addEventListener('change', (e) => {
   e.target.value = '';
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = (ev) => {
-    ktmFileState = { base64: base64Of(ev.target.result), mimeType: file.type || 'application/octet-stream', namaFileAsli: file.name };
+  reader.onload = async (ev) => {
+    const base64 = base64Of(ev.target.result);
+    const mimeType = file.type || 'application/octet-stream';
+    if (ktmLampirId) {
+      const idLampir = ktmLampirId;
+      ktmLampirId = null;
+      const res = await api('lampirkanBuktiIjin', { nama: sesi.nama, pin: sesi.pin, id: idLampir, buktiBase64: base64, mimeType, namaFileAsli: file.name });
+      showToast(res.pesan, res.sukses);
+      if (res.sukses) muatKtmRiwayat();
+      return;
+    }
+    ktmFileState = { base64, mimeType, namaFileAsli: file.name };
     document.getElementById('ktm-nama-file').textContent = file.name;
   };
   reader.readAsDataURL(file);
@@ -1914,17 +1952,22 @@ document.getElementById('ktm-file').addEventListener('change', (e) => {
 document.getElementById('btn-kirim-ktm').addEventListener('click', async () => {
   const keterangan = document.getElementById('ktm-keterangan').value.trim();
   if (!keterangan) return showToast('Keterangan wajib diisi.', false);
-  if (!ktmFileState) return showToast('File wajib diupload.', false);
   const btn = document.getElementById('btn-kirim-ktm');
   setBusy(btn, true, 'Mengirim...', 'Kirim');
   const res = await api('ajukanIjin', {
     nama: sesi.nama, pin: sesi.pin, jenisIjin: 'Konfirmasi Tidak Masuk', tanggalIjin: new Date().toISOString().slice(0, 10),
-    keterangan, buktiBase64: ktmFileState.base64, mimeType: ktmFileState.mimeType, namaFileAsli: ktmFileState.namaFileAsli
+    keterangan,
+    buktiBase64: ktmFileState ? ktmFileState.base64 : '',
+    mimeType: ktmFileState ? ktmFileState.mimeType : '',
+    namaFileAsli: ktmFileState ? ktmFileState.namaFileAsli : ''
   });
   setBusy(btn, false, '', 'Kirim');
   if (!res.sukses) return showToast(res.pesan, false);
-  showToast('Konfirmasi tidak masuk berhasil dikirim.', true);
-  document.getElementById('modal-konfirmasi-tidak-masuk').classList.add('hidden');
+  showToast(ktmFileState ? 'Konfirmasi tidak masuk berhasil dikirim.' : 'Konfirmasi tidak masuk berhasil dikirim. File bisa disusulkan nanti di menu ini.', true);
+  document.getElementById('ktm-keterangan').value = '';
+  document.getElementById('ktm-nama-file').textContent = '';
+  ktmFileState = null;
+  muatKtmRiwayat();
 });
 
 function escHtmlSlip(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
