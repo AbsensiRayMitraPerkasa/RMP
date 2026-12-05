@@ -578,6 +578,14 @@
     </button>
   </div>
 
+  <div class="card hidden" id="card-konfirmasi-tidak-masuk">
+    <button class="row-btn" id="btn-konfirmasi-tidak-masuk" type="button">
+      <span class="row-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg></span>
+      <span class="row-txt"><b>Konfirmasi Tidak Masuk</b><small>Ajukan konfirmasi jika tidak masuk kerja</small></span>
+      <span class="row-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
+    </button>
+  </div>
+
   <p class="muted" style="text-align:center; font-size:11px; margin:5px 0 0;">PT. Ray Mitra Perkasa</p>
 </section>
 
@@ -605,6 +613,20 @@
     <div id="home-riwayat-pending"></div>
     <div id="home-riwayat"><div class="empty-state">Memuat...</div></div>
     <button class="btn btn-outline" id="btn-tutup-riwayat">Tutup</button>
+  </div>
+</div>
+
+<div id="modal-konfirmasi-tidak-masuk" class="modal-overlay hidden">
+  <div class="modal-sheet">
+    <h3>📝 Konfirmasi Tidak Masuk</h3>
+    <label>Keterangan</label>
+    <textarea id="ktm-keterangan" rows="3" placeholder="Alasan tidak masuk kerja..."></textarea>
+    <label>Upload File</label>
+    <button class="btn btn-outline" id="btn-pilih-file-ktm" type="button">📎 Pilih File</button>
+    <input type="file" id="ktm-file" class="hidden">
+    <div class="muted" id="ktm-nama-file" style="font-size:12px; margin:4px 0 8px;"></div>
+    <button class="btn btn-navy" id="btn-kirim-ktm">Kirim</button>
+    <button class="btn btn-ghost" id="btn-batal-ktm">Batal</button>
   </div>
 </div>
 
@@ -1004,6 +1026,7 @@ const KODE_KLIEN = new URLSearchParams(location.search).get('klien') || '';
 // Menu "Laporan Kejadian" (lihat #btn-goto-laporan-kejadian & #screen-laporan-kejadian)
 // baru dipakai klien SOEROJO HOSPITAL juga - sama dengan admin.html.
 const KLIEN_LAPORAN_KEJADIAN_DIIZINKAN = ['soerojo-hospital'];
+const KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN = ['kemenag-prov-jateng'];
 let logoKlienAktif = '';
 let namaKlienAktif = '';
 document.getElementById('card-slipgaji').classList.remove('hidden');
@@ -1757,6 +1780,8 @@ async function muatDataMasterUntukSesi() {
   document.getElementById('btn-goto-kegiatan').classList.toggle('hidden', sesi.bagianKerja !== 'Cleaning Service');
   document.getElementById('btn-goto-laporan-kejadian').classList.toggle('hidden',
     !(KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN) && sesi.bagianKerja === 'Security'));
+  document.getElementById('card-konfirmasi-tidak-masuk').classList.toggle('hidden',
+    !KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN));
 
   if (sesi.bagianKerja === 'Security') {
     const resP = await api('daftarTitikPatroli', {}); daftarTitikPatroli = resP.daftar || [];
@@ -1860,6 +1885,46 @@ document.getElementById('btn-riwayat').addEventListener('click', () => {
 });
 document.getElementById('btn-tutup-riwayat').addEventListener('click', () => {
   document.getElementById('modal-riwayat').classList.add('hidden');
+});
+
+let ktmFileState = null;
+document.getElementById('btn-konfirmasi-tidak-masuk').addEventListener('click', () => {
+  document.getElementById('ktm-keterangan').value = '';
+  document.getElementById('ktm-nama-file').textContent = '';
+  ktmFileState = null;
+  document.getElementById('modal-konfirmasi-tidak-masuk').classList.remove('hidden');
+});
+document.getElementById('btn-batal-ktm').addEventListener('click', () => {
+  document.getElementById('modal-konfirmasi-tidak-masuk').classList.add('hidden');
+});
+document.getElementById('btn-pilih-file-ktm').addEventListener('click', () => {
+  document.getElementById('ktm-file').click();
+});
+document.getElementById('ktm-file').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    ktmFileState = { base64: base64Of(ev.target.result), mimeType: file.type || 'application/octet-stream', namaFileAsli: file.name };
+    document.getElementById('ktm-nama-file').textContent = file.name;
+  };
+  reader.readAsDataURL(file);
+});
+document.getElementById('btn-kirim-ktm').addEventListener('click', async () => {
+  const keterangan = document.getElementById('ktm-keterangan').value.trim();
+  if (!keterangan) return showToast('Keterangan wajib diisi.', false);
+  if (!ktmFileState) return showToast('File wajib diupload.', false);
+  const btn = document.getElementById('btn-kirim-ktm');
+  setBusy(btn, true, 'Mengirim...', 'Kirim');
+  const res = await api('ajukanIjin', {
+    nama: sesi.nama, pin: sesi.pin, jenisIjin: 'Konfirmasi Tidak Masuk', tanggalIjin: new Date().toISOString().slice(0, 10),
+    keterangan, buktiBase64: ktmFileState.base64, mimeType: ktmFileState.mimeType, namaFileAsli: ktmFileState.namaFileAsli
+  });
+  setBusy(btn, false, '', 'Kirim');
+  if (!res.sukses) return showToast(res.pesan, false);
+  showToast('Konfirmasi tidak masuk berhasil dikirim.', true);
+  document.getElementById('modal-konfirmasi-tidak-masuk').classList.add('hidden');
 });
 
 function escHtmlSlip(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }

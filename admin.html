@@ -374,6 +374,7 @@
     <button data-tab="ai">Tanya AI</button>
     <button data-tab="rekap" id="tab-btn-rekap" class="hidden">Rekap Excel</button>
     <button data-tab="rekap-patroli" id="tab-btn-rekap-patroli" class="hidden">Rekap Patroli</button>
+    <button data-tab="konfirmasi-tidak-masuk" id="tab-btn-konfirmasi-tidak-masuk" class="hidden">Rekap Konfirmasi Tidak Masuk</button>
   </nav>
 
   <main>
@@ -773,6 +774,19 @@
         <button class="btn btn-navy" id="btn-unduh-rekap-patroli" style="width:auto;">Unduh Excel</button>
       </div>
     </section>
+
+    <section class="tabpanel" id="tab-konfirmasi-tidak-masuk">
+      <div class="panel">
+        <div class="section-title">Rekapitulasi Konfirmasi Tidak Masuk</div>
+        <p class="muted" style="font-size:13px; margin-top:-6px;">Daftar seluruh pengajuan "Konfirmasi Tidak Masuk" dari karyawan, lengkap dengan link file yang diupload.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Tanggal Pengajuan</th><th>Nama</th><th>Keterangan</th><th>Status</th><th>File</th></tr></thead>
+            <tbody id="konfirmasi-tidak-masuk-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -801,6 +815,12 @@ document.getElementById('tab-sub-slipgaji').classList.remove('hidden');
 const KLIEN_LAPORAN_KEJADIAN_DIIZINKAN = ['soerojo-hospital'];
 if (KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN)) {
   document.getElementById('tab-btn-kejadian').classList.remove('hidden');
+}
+// Menu "Rekap Konfirmasi Tidak Masuk" - khusus KEMENAG PROV JATENG (lihat
+// fitur "Konfirmasi Tidak Masuk" di index.html, KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN).
+const KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN = ['kemenag-prov-jateng'];
+if (KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN)) {
+  document.getElementById('tab-btn-konfirmasi-tidak-masuk').classList.remove('hidden');
 }
 // Link "Admin Klien" dari Super Admin membawa ?akses=klien. Dengan ini
 // dikirim ke server, password Admin Ray (ADMIN_PASSWORD) tidak akan pernah
@@ -1063,14 +1083,18 @@ function masukKeApp(lokasiKoordinatorAktif) {
   const adalahInternal = adalahRay || adalahKoordinator;
   roleTag.textContent = adalahRay ? 'ADMIN RAY' : (adalahKoordinator ? 'KOORDINATOR' : 'ADMIN KLIEN');
   roleTag.classList.toggle('internal', adalahInternal);
-  // "Kelola Data" & "Rekap Excel" khusus Admin Ray (bukan koordinator - menu
-  // koordinator sengaja dibatasi ke pengawasan dashboard + Persetujuan saja).
-  // "Persetujuan" terbuka untuk Admin Ray maupun Koordinator Lapangan.
-  // Admin Klien tidak melihat satu pun dari ketiganya.
-  ['tab-btn-kelola', 'tab-btn-rekap', 'tab-btn-rekap-patroli'].forEach((id) => {
+  // "Rekap Excel" & "Rekap Patroli" khusus Admin Ray. "Kelola Data" &
+  // "Persetujuan" terbuka untuk Admin Ray maupun Koordinator Lapangan (lihat
+  // hanyaInternal di backend - koordinator otomatis dibatasi ke lokasi yang
+  // ditugaskan padanya). Admin Klien tidak melihat satu pun dari keempatnya.
+  ['tab-btn-rekap', 'tab-btn-rekap-patroli'].forEach((id) => {
     document.getElementById(id).classList.toggle('hidden', !adalahRay);
   });
+  document.getElementById('tab-btn-kelola').classList.toggle('hidden', !adalahInternal);
   document.getElementById('tab-btn-persetujuan').classList.toggle('hidden', !adalahInternal);
+  if (KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN)) {
+    document.getElementById('tab-btn-konfirmasi-tidak-masuk').classList.toggle('hidden', !adalahInternal);
+  }
 
   // Switcher lokasi di header: hanya relevan untuk koordinator yang pegang
   // lebih dari satu lokasi. Pilih salah satu untuk pindah tanpa login ulang.
@@ -1139,6 +1163,7 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (btn.dataset.tab === 'rekap') muatLokasiRekap();
   if (btn.dataset.tab === 'rekap-patroli') muatTitikPosRekapPatroli();
   if (btn.dataset.tab === 'penilaian') aturBagianPenilaianDefault().then(muatPenilaian);
+  if (btn.dataset.tab === 'konfirmasi-tidak-masuk') muatKonfirmasiTidakMasuk();
 });
 
 document.querySelectorAll('.subtabs[data-target]').forEach(group => {
@@ -2095,6 +2120,25 @@ async function prosesIjin(id, setujui) {
   const res = await api(setujui ? 'setujuiIjin' : 'tolakIjin', { password: adminPassword, id });
   showToast(res.pesan, res.sukses);
   if (res.sukses) muatPersetujuan();
+}
+
+async function muatKonfirmasiTidakMasuk() {
+  const res = await api('daftarKonfirmasiTidakMasukAdmin', { password: adminPassword });
+  if (!res.sukses) return showToast(res.pesan, false);
+  renderKonfirmasiTidakMasuk(res.daftar || []);
+}
+function renderKonfirmasiTidakMasuk(list) {
+  const box = document.getElementById('konfirmasi-tidak-masuk-table');
+  if (!list.length) { box.innerHTML = '<tr><td colspan="5" class="muted">Belum ada pengajuan Konfirmasi Tidak Masuk.</td></tr>'; return; }
+  box.innerHTML = list.map(d =>
+    '<tr>' +
+      '<td class="mono">'+new Date(d.tanggalPengajuan).toLocaleString('id-ID')+'</td>' +
+      '<td>'+d.nama+'</td>' +
+      '<td>'+(d.keterangan||'-')+'</td>' +
+      '<td>'+d.status+'</td>' +
+      '<td><a href="'+d.linkBukti+'" target="_blank" rel="noopener">Unduh File</a></td>' +
+    '</tr>'
+  ).join('');
 }
 
 const ENTITAS_KELOLA = {
