@@ -1092,9 +1092,7 @@ function masukKeApp(lokasiKoordinatorAktif) {
   });
   document.getElementById('tab-btn-kelola').classList.toggle('hidden', !adalahInternal);
   document.getElementById('tab-btn-persetujuan').classList.toggle('hidden', !adalahInternal);
-  if (KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN)) {
-    document.getElementById('tab-btn-konfirmasi-tidak-masuk').classList.toggle('hidden', !adalahInternal);
-  }
+  aturVisibilitasKonfirmasiTidakMasuk();
 
   // Switcher lokasi di header: hanya relevan untuk koordinator yang pegang
   // lebih dari satu lokasi. Pilih salah satu untuk pindah tanpa login ulang.
@@ -1138,6 +1136,7 @@ document.getElementById('lokasi-aktif-select').addEventListener('change', (e) =>
   saved.klienIdAktif = klienIdAktif;
   localStorage.setItem(KOORDINATOR_SESSION_KEY, JSON.stringify(saved));
   perbaruiBrandingLokasiAktif(daftarLokasiKoordinator.find(l => l.id === klienIdAktif));
+  aturVisibilitasKonfirmasiTidakMasuk();
   muatSemuaDashboard();
   bagianPenilaianDiatur = false;
   if (document.getElementById('tab-penilaian').classList.contains('active')) aturBagianPenilaianDefault().then(muatPenilaian);
@@ -2650,6 +2649,19 @@ function kodeKlienAktif() {
   if (!MODE_KOORDINATOR) return KODE_KLIEN;
   const lokasi = daftarLokasiKoordinator.find(l => l.id === klienIdAktif);
   return lokasi ? lokasi.kodeKlien : '';
+}
+
+// Tab "Rekap Konfirmasi Tidak Masuk" tergantung lokasi aktif (bukan cuma
+// KODE_KLIEN statis di URL) supaya koordinator yang pindah-pindah lokasi
+// lewat switcher tetap melihat tab ini saat lokasi aktifnya KEMENAG PROV
+// JATENG. Dipanggil ulang tiap kali lokasi aktif koordinator berganti.
+function aturVisibilitasKonfirmasiTidakMasuk() {
+  const adalahInternalAktif = peran === 'super' || peran === 'koordinator';
+  const tampil = adalahInternalAktif && KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(kodeKlienAktif());
+  document.getElementById('tab-btn-konfirmasi-tidak-masuk').classList.toggle('hidden', !tampil);
+  if (!tampil && document.getElementById('tab-konfirmasi-tidak-masuk').classList.contains('active')) {
+    document.querySelector('#tabs button[data-tab="absensi"]').click();
+  }
 }
 
 // ---------- SLIP GAJI GENERATOR ----------
