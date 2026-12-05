@@ -2177,7 +2177,7 @@ function renderFormBackupAdmin(list) {
       '<td>'+d.namaBackup+'</td>' +
       '<td>'+d.namaDibackup+'</td>' +
       '<td class="mono">'+String(d.jamMulai||'').slice(0,5)+'</td>' +
-      '<td class="mono">'+String(d.jamSelesai||'').slice(0,5)+'</td>' +
+      '<td>'+(d.jamSelesai ? '<span class="mono">'+String(d.jamSelesai).slice(0,5)+'</span>' : '<span class="muted">Menunggu jam pulang</span>')+'</td>' +
       '<td>'+(d.keterangan||'-')+'</td>' +
     '</tr>'
   ).join('');
