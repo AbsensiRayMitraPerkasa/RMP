@@ -375,6 +375,7 @@
     <button data-tab="rekap" id="tab-btn-rekap" class="hidden">Rekap Excel</button>
     <button data-tab="rekap-patroli" id="tab-btn-rekap-patroli" class="hidden">Rekap Patroli</button>
     <button data-tab="konfirmasi-tidak-masuk" id="tab-btn-konfirmasi-tidak-masuk" class="hidden">Rekap Konfirmasi Tidak Masuk</button>
+    <button data-tab="form-backup" id="tab-btn-form-backup" class="hidden">Rekap Form Backup</button>
   </nav>
 
   <main>
@@ -787,6 +788,19 @@
         </div>
       </div>
     </section>
+
+    <section class="tabpanel" id="tab-form-backup">
+      <div class="panel">
+        <div class="section-title">Rekapitulasi Form Backup</div>
+        <p class="muted" style="font-size:13px; margin-top:-6px;">Daftar seluruh laporan backup antar anggota.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Tanggal</th><th>Nama Backup</th><th>Anggota Di-backup</th><th>Jam Mulai</th><th>Jam Selesai</th><th>Keterangan</th></tr></thead>
+            <tbody id="form-backup-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -821,6 +835,12 @@ if (KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN)) {
 const KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN = ['kemenag-prov-jateng'];
 if (KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN)) {
   document.getElementById('tab-btn-konfirmasi-tidak-masuk').classList.remove('hidden');
+}
+// Menu "Rekap Form Backup" - khusus RS BANYUMANIK, terbuka untuk semua peran
+// (termasuk Admin Klien, bukan hanya internal - lihat aturVisibilitasFormBackup).
+const KLIEN_FORM_BACKUP_DIIZINKAN = ['rs-banyumanik'];
+if (KLIEN_FORM_BACKUP_DIIZINKAN.includes(KODE_KLIEN)) {
+  document.getElementById('tab-btn-form-backup').classList.remove('hidden');
 }
 // Link "Admin Klien" dari Super Admin membawa ?akses=klien. Dengan ini
 // dikirim ke server, password Admin Ray (ADMIN_PASSWORD) tidak akan pernah
@@ -1093,6 +1113,7 @@ function masukKeApp(lokasiKoordinatorAktif) {
   document.getElementById('tab-btn-kelola').classList.toggle('hidden', !adalahInternal);
   document.getElementById('tab-btn-persetujuan').classList.toggle('hidden', !adalahInternal);
   aturVisibilitasKonfirmasiTidakMasuk();
+  aturVisibilitasFormBackup();
 
   // Switcher lokasi di header: hanya relevan untuk koordinator yang pegang
   // lebih dari satu lokasi. Pilih salah satu untuk pindah tanpa login ulang.
@@ -1137,6 +1158,7 @@ document.getElementById('lokasi-aktif-select').addEventListener('change', (e) =>
   localStorage.setItem(KOORDINATOR_SESSION_KEY, JSON.stringify(saved));
   perbaruiBrandingLokasiAktif(daftarLokasiKoordinator.find(l => l.id === klienIdAktif));
   aturVisibilitasKonfirmasiTidakMasuk();
+  aturVisibilitasFormBackup();
   muatSemuaDashboard();
   bagianPenilaianDiatur = false;
   if (document.getElementById('tab-penilaian').classList.contains('active')) aturBagianPenilaianDefault().then(muatPenilaian);
@@ -1163,6 +1185,7 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (btn.dataset.tab === 'rekap-patroli') muatTitikPosRekapPatroli();
   if (btn.dataset.tab === 'penilaian') aturBagianPenilaianDefault().then(muatPenilaian);
   if (btn.dataset.tab === 'konfirmasi-tidak-masuk') muatKonfirmasiTidakMasuk();
+  if (btn.dataset.tab === 'form-backup') muatFormBackupAdmin();
 });
 
 document.querySelectorAll('.subtabs[data-target]').forEach(group => {
@@ -2140,6 +2163,26 @@ function renderKonfirmasiTidakMasuk(list) {
   ).join('');
 }
 
+async function muatFormBackupAdmin() {
+  const res = await api('daftarLaporanBackupAdmin', { password: adminPassword });
+  if (!res.sukses) return showToast(res.pesan, false);
+  renderFormBackupAdmin(res.daftar || []);
+}
+function renderFormBackupAdmin(list) {
+  const box = document.getElementById('form-backup-table');
+  if (!list.length) { box.innerHTML = '<tr><td colspan="6" class="muted">Belum ada laporan Form Backup.</td></tr>'; return; }
+  box.innerHTML = list.map(d =>
+    '<tr>' +
+      '<td class="mono">'+d.tanggal+'</td>' +
+      '<td>'+d.namaBackup+'</td>' +
+      '<td>'+d.namaDibackup+'</td>' +
+      '<td class="mono">'+String(d.jamMulai||'').slice(0,5)+'</td>' +
+      '<td class="mono">'+String(d.jamSelesai||'').slice(0,5)+'</td>' +
+      '<td>'+(d.keterangan||'-')+'</td>' +
+    '</tr>'
+  ).join('');
+}
+
 const ENTITAS_KELOLA = {
   karyawan: {
     title: 'Karyawan',
@@ -2660,6 +2703,17 @@ function aturVisibilitasKonfirmasiTidakMasuk() {
   const tampil = adalahInternalAktif && KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(kodeKlienAktif());
   document.getElementById('tab-btn-konfirmasi-tidak-masuk').classList.toggle('hidden', !tampil);
   if (!tampil && document.getElementById('tab-konfirmasi-tidak-masuk').classList.contains('active')) {
+    document.querySelector('#tabs button[data-tab="absensi"]').click();
+  }
+}
+
+// Tab "Rekap Form Backup" - sama logikanya dengan Konfirmasi Tidak Masuk di
+// atas (ikut lokasi aktif koordinator), tapi terbuka untuk semua peran admin
+// (Admin Klien RS Banyumanik juga perlu lihat, bukan cuma internal).
+function aturVisibilitasFormBackup() {
+  const tampil = KLIEN_FORM_BACKUP_DIIZINKAN.includes(kodeKlienAktif());
+  document.getElementById('tab-btn-form-backup').classList.toggle('hidden', !tampil);
+  if (!tampil && document.getElementById('tab-form-backup').classList.contains('active')) {
     document.querySelector('#tabs button[data-tab="absensi"]').click();
   }
 }

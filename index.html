@@ -586,6 +586,14 @@
     </button>
   </div>
 
+  <div class="card hidden" id="card-form-backup">
+    <button class="row-btn" id="btn-form-backup" type="button">
+      <span class="row-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span>
+      <span class="row-txt"><b>Form Backup</b><small>Laporkan jika Anda membackup anggota lain</small></span>
+      <span class="row-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></span>
+    </button>
+  </div>
+
   <p class="muted" style="text-align:center; font-size:11px; margin:5px 0 0;">PT. Ray Mitra Perkasa</p>
 </section>
 
@@ -629,6 +637,19 @@
     <div class="muted" id="ktm-nama-file" style="font-size:12px; margin:4px 0 8px;"></div>
     <button class="btn btn-navy" id="btn-kirim-ktm">Kirim</button>
     <button class="btn btn-ghost" id="btn-batal-ktm">Tutup</button>
+  </div>
+</div>
+
+<div id="modal-form-backup" class="modal-overlay hidden">
+  <div class="modal-sheet">
+    <h3>👥 Form Backup</h3>
+    <label>Anggota yang Di-backup</label>
+    <select id="fb-anggota"><option value="">-- Pilih Anggota --</option></select>
+    <div class="muted" id="fb-durasi" style="font-size:12.5px; margin:4px 0 8px;"></div>
+    <label>Keterangan</label>
+    <textarea id="fb-keterangan" rows="3" placeholder="Alasan/kondisi backup..."></textarea>
+    <button class="btn btn-navy" id="btn-kirim-fb">Kirim</button>
+    <button class="btn btn-ghost" id="btn-batal-fb">Tutup</button>
   </div>
 </div>
 
@@ -1029,6 +1050,7 @@ const KODE_KLIEN = new URLSearchParams(location.search).get('klien') || '';
 // baru dipakai klien SOEROJO HOSPITAL juga - sama dengan admin.html.
 const KLIEN_LAPORAN_KEJADIAN_DIIZINKAN = ['soerojo-hospital'];
 const KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN = ['kemenag-prov-jateng'];
+const KLIEN_FORM_BACKUP_DIIZINKAN = ['rs-banyumanik'];
 let logoKlienAktif = '';
 let namaKlienAktif = '';
 document.getElementById('card-slipgaji').classList.remove('hidden');
@@ -1784,6 +1806,8 @@ async function muatDataMasterUntukSesi() {
     !(KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN) && sesi.bagianKerja === 'Security'));
   document.getElementById('card-konfirmasi-tidak-masuk').classList.toggle('hidden',
     !KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN));
+  document.getElementById('card-form-backup').classList.toggle('hidden',
+    !KLIEN_FORM_BACKUP_DIIZINKAN.includes(KODE_KLIEN));
 
   if (sesi.bagianKerja === 'Security') {
     const resP = await api('daftarTitikPatroli', {}); daftarTitikPatroli = resP.daftar || [];
@@ -1968,6 +1992,43 @@ document.getElementById('btn-kirim-ktm').addEventListener('click', async () => {
   document.getElementById('ktm-nama-file').textContent = '';
   ktmFileState = null;
   muatKtmRiwayat();
+});
+
+let fbDaftarAnggota = [];
+function jamKeTeksFb(jam) { return jam ? String(jam).slice(0, 5) : '-'; }
+document.getElementById('btn-form-backup').addEventListener('click', async () => {
+  document.getElementById('fb-keterangan').value = '';
+  document.getElementById('fb-durasi').textContent = '';
+  const sel = document.getElementById('fb-anggota');
+  sel.innerHTML = '<option value="">Memuat...</option>';
+  document.getElementById('modal-form-backup').classList.remove('hidden');
+  const res = await api('daftarAnggotaUntukBackupSaya', { nama: sesi.nama, pin: sesi.pin });
+  fbDaftarAnggota = res.sukses ? (res.daftar || []) : [];
+  sel.innerHTML = '<option value="">-- Pilih Anggota --</option>' +
+    fbDaftarAnggota.map(a => '<option value="' + a.nama + '">' + a.nama + ' (' + a.bagianKerja + ')</option>').join('');
+});
+document.getElementById('fb-anggota').addEventListener('change', (e) => {
+  const a = fbDaftarAnggota.find(x => x.nama === e.target.value);
+  if (!a) { document.getElementById('fb-durasi').textContent = ''; return; }
+  document.getElementById('fb-durasi').textContent = a.jamMasuk
+    ? 'Durasi backup: ' + jamKeTeksFb(a.jamMasuk) + ' - ' + jamKeTeksFb(a.jamKeluar) + ' (mengikuti jam kerja standar ' + a.bagianKerja + ')'
+    : 'Jam kerja standar bagian "' + a.bagianKerja + '" belum diatur, hubungi admin.';
+});
+document.getElementById('btn-batal-fb').addEventListener('click', () => {
+  document.getElementById('modal-form-backup').classList.add('hidden');
+});
+document.getElementById('btn-kirim-fb').addEventListener('click', async () => {
+  const namaDibackup = document.getElementById('fb-anggota').value;
+  if (!namaDibackup) return showToast('Pilih anggota yang di-backup dulu.', false);
+  const keterangan = document.getElementById('fb-keterangan').value.trim();
+  if (!keterangan) return showToast('Keterangan wajib diisi.', false);
+  const btn = document.getElementById('btn-kirim-fb');
+  setBusy(btn, true, 'Mengirim...', 'Kirim');
+  const res = await api('ajukanLaporanBackup', { nama: sesi.nama, pin: sesi.pin, namaDibackup, keterangan });
+  setBusy(btn, false, '', 'Kirim');
+  if (!res.sukses) return showToast(res.pesan, false);
+  showToast('Form Backup berhasil dikirim.', true);
+  document.getElementById('modal-form-backup').classList.add('hidden');
 });
 
 function escHtmlSlip(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
