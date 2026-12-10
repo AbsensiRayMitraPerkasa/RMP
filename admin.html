@@ -306,6 +306,16 @@
     #slip-preview-cetak,#slip-preview-cetak *{visibility:visible;}
     #slip-preview-cetak{position:absolute; left:0; top:0; width:100%; box-shadow:none; border:none;}
   }
+  /* Fitur yang tidak dipilih untuk klien ini (diatur di Super Admin) */
+  body.tanpa-absensi #tabs button[data-tab="absensi"],
+  body.tanpa-absensi #tab-btn-rekap,
+  body.tanpa-gaji #tab-sub-slipgaji,
+  body.tanpa-gaji #sub-slipgaji,
+  body.tanpa-patroli #tabs button[data-tab="patroli"],
+  body.tanpa-patroli #tab-btn-rekap-patroli,
+  body.tanpa-patroli .subtabs button[data-sub="patroli"],
+  body.tanpa-patroli #penilaian-patroli-panel,
+  body.tanpa-kejadian #tab-btn-kejadian{display:none !important;}
 </style>
 </head>
 <body>
@@ -826,10 +836,21 @@ const KODE_KLIEN = new URLSearchParams(location.search).get('klien') || '';
 document.getElementById('tab-sub-slipgaji').classList.remove('hidden');
 // Menu "Laporan Kejadian" (rekap/pengawasan) baru dipakai klien SOEROJO
 // HOSPITAL juga - sama dengan index.html.
-const KLIEN_LAPORAN_KEJADIAN_DIIZINKAN = ['soerojo-hospital'];
-if (KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN)) {
-  document.getElementById('tab-btn-kejadian').classList.remove('hidden');
+// Fitur per klien datang dari server (infoSistem / daftar lokasi koordinator).
+let fiturAktif = ['absensi', 'gaji', 'patroli'];
+function terapkanFitur(fitur) {
+  if (Array.isArray(fitur)) fiturAktif = fitur;
+  ['absensi', 'gaji', 'patroli', 'kejadian'].forEach(f => document.body.classList.toggle('tanpa-' + f, !fiturAktif.includes(f)));
+  document.getElementById('tab-btn-kejadian').classList.toggle('hidden', !fiturAktif.includes('kejadian'));
+  // Kalau tab/sub-tab yang sedang terbuka ikut disembunyikan, pindah ke yang pertama terlihat.
+  ['#tabs', '.subtabs[data-target="grp-kelola"]'].forEach(sel => {
+    const aktif = document.querySelector(sel + ' button.active');
+    if (!aktif || getComputedStyle(aktif).display !== 'none') return;
+    const pengganti = Array.from(document.querySelectorAll(sel + ' button')).find(b => getComputedStyle(b).display !== 'none');
+    if (pengganti) pengganti.click();
+  });
 }
+terapkanFitur();
 // Menu "Rekap Konfirmasi Tidak Masuk" - khusus KEMENAG PROV JATENG (lihat
 // fitur "Konfirmasi Tidak Masuk" di index.html, KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN).
 const KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN = ['kemenag-prov-jateng'];
@@ -990,6 +1011,9 @@ async function muatInfoSistem() {
   const brand = document.getElementById('brand-header');
   if (brand) brand.textContent = nama ? ('Absensi RAY · ' + nama) : 'Absensi RAY';
   namaKlienAktif = nama;
+  terapkanFitur(res.fitur);
+  // Sesi tersimpan bisa masuk lebih dulu sebelum info klien selesai dimuat.
+  if (fiturAktif.includes('kejadian') && document.getElementById('app').classList.contains('show')) { muatDashboardKejadian(); muatRiwayatKejadianDetail(); }
   if (res.logoUrl) {
     logoKlienAktif = res.logoUrl;
     document.querySelectorAll('img[alt="logo"]').forEach(el => { el.src = res.logoUrl; });
@@ -1146,6 +1170,7 @@ function masukKeApp(lokasiKoordinatorAktif) {
 // hasil loginKoordinator/pilihan sebelumnya, tanpa panggilan API tambahan).
 function perbaruiBrandingLokasiAktif(lokasi) {
   if (!lokasi) return;
+  terapkanFitur(lokasi.fitur || ['absensi', 'gaji', 'patroli']);
   document.title = 'Admin — ' + lokasi.namaKlien;
   const brand = document.getElementById('brand-header');
   if (brand) brand.textContent = 'Absensi RAY · ' + lokasi.namaKlien;
@@ -1215,7 +1240,7 @@ function muatSemuaDashboard() {
   muatRingkasanHarianPatroli();
   muatDashboardOperasional('ambilDashboardCleaning', 'cleaning-stats', 'cleaning-table');
   muatRiwayatKegiatanDetail();
-  if (KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN)) { muatDashboardKejadian(); muatRiwayatKejadianDetail(); }
+  if (fiturAktif.includes('kejadian')) { muatDashboardKejadian(); muatRiwayatKejadianDetail(); }
 }
 
 // ===== LAPORAN KEJADIAN: rekap/pengawasan admin (khusus SOEROJO HOSPITAL) =====

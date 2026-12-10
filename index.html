@@ -390,6 +390,11 @@
   .banner-instal button{border:none; border-radius:8px; cursor:pointer; font-weight:600;}
   .banner-instal .btn-pasang{background:#fff; color:var(--navy); padding:8px 14px; font-size:13.5px;}
   .banner-instal .btn-tutup{background:transparent; color:rgba(255,255,255,.75); font-size:20px; line-height:1; padding:4px 6px;}
+  /* Fitur yang tidak dipilih untuk klien ini (diatur di Super Admin) */
+  body.tanpa-absensi .btn-row,
+  body.tanpa-gaji #card-slipgaji,
+  body.tanpa-patroli #btn-goto-patroli,
+  body.tanpa-kejadian #btn-goto-laporan-kejadian{display:none !important;}
 </style>
 </head>
 <body>
@@ -1048,7 +1053,13 @@ const KODE_KLIEN = new URLSearchParams(location.search).get('klien') || '';
 // (sebelumnya khusus SOEROJO HOSPITAL).
 // Menu "Laporan Kejadian" (lihat #btn-goto-laporan-kejadian & #screen-laporan-kejadian)
 // baru dipakai klien SOEROJO HOSPITAL juga - sama dengan admin.html.
-const KLIEN_LAPORAN_KEJADIAN_DIIZINKAN = ['soerojo-hospital'];
+// Fitur per klien datang dari server (infoSistem). Laporan Kejadian
+// disembunyikan sampai server memastikan klien ini memakainya.
+function terapkanFitur(fitur) {
+  const aktif = Array.isArray(fitur) ? fitur : ['absensi', 'gaji', 'patroli'];
+  ['absensi', 'gaji', 'patroli', 'kejadian'].forEach(f => document.body.classList.toggle('tanpa-' + f, !aktif.includes(f)));
+}
+document.body.classList.add('tanpa-kejadian');
 const KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN = ['kemenag-prov-jateng'];
 const KLIEN_FORM_BACKUP_DIIZINKAN = ['rs-banyumanik'];
 let logoKlienAktif = '';
@@ -1307,6 +1318,7 @@ async function muatInfoSistem() {
     return;
   }
   klienValid = true;
+  terapkanFitur(res.fitur);
   const nama = res.namaKlien || 'Sistem Absensi Karyawan';
   namaKlienAktif = nama;
   document.title = 'Absensi — ' + nama;
@@ -1803,7 +1815,7 @@ async function muatDataMasterUntukSesi() {
   document.getElementById('btn-goto-patroli').classList.toggle('hidden', sesi.bagianKerja !== 'Security');
   document.getElementById('btn-goto-kegiatan').classList.toggle('hidden', sesi.bagianKerja !== 'Cleaning Service');
   document.getElementById('btn-goto-laporan-kejadian').classList.toggle('hidden',
-    !(KLIEN_LAPORAN_KEJADIAN_DIIZINKAN.includes(KODE_KLIEN) && sesi.bagianKerja === 'Security'));
+    sesi.bagianKerja !== 'Security');
   document.getElementById('card-konfirmasi-tidak-masuk').classList.toggle('hidden',
     !KLIEN_KONFIRMASI_TIDAK_MASUK_DIIZINKAN.includes(KODE_KLIEN));
   document.getElementById('card-form-backup').classList.toggle('hidden',
