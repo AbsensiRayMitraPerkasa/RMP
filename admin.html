@@ -432,7 +432,7 @@
         <p class="muted" style="font-size:12.5px; margin-top:-6px;">Clock in &amp; clock out tiap karyawan digabung satu baris per bulan &amp; tahun yang difilter di atas, lengkap dengan jarak ke lokasi kerja dan foto bukti.</p>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Tanggal</th><th>Nama</th><th>Bagian</th><th>Jam Masuk</th><th>Telat</th><th>Lokasi &amp; Jarak Masuk</th><th>Akurasi GPS Masuk</th><th>Foto Masuk</th><th>Jam Keluar</th><th>Lokasi &amp; Jarak Keluar</th><th>Akurasi GPS Keluar</th><th>Foto Keluar</th></tr></thead>
+            <thead><tr><th>Tanggal</th><th>Nama</th><th>Bagian</th><th>Jam Masuk</th><th>Telat</th><th>Keterangan Datang</th><th>Lokasi &amp; Jarak Masuk</th><th>Akurasi GPS Masuk</th><th>Foto Masuk</th><th>Jam Keluar</th><th>Keterangan Pulang</th><th>Lokasi &amp; Jarak Keluar</th><th>Akurasi GPS Keluar</th><th>Foto Keluar</th></tr></thead>
             <tbody id="absensi-detail-table"></tbody>
           </table>
         </div>
@@ -1635,8 +1635,9 @@ async function muatRiwayatKegiatanDetail() {
 
 async function muatRiwayatAbsensiDetail() {
   const tbody = document.getElementById('absensi-detail-table');
+  const selKeterangan = isi => '<td style="min-width:160px; white-space:normal;">' + (isi ? escapeHtml(isi) : '-') + '</td>';
   const res = await api('daftarAbsensiDetailAdmin', { password: adminPassword, bulan: filterBulan, tahun: filterTahun });
-  if (!res.sukses) { tbody.innerHTML = '<tr><td colspan="12" class="muted">' + res.pesan + '</td></tr>'; return; }
+  if (!res.sukses) { tbody.innerHTML = '<tr><td colspan="14" class="muted">' + res.pesan + '</td></tr>'; return; }
   const daftar = res.daftar || [];
   const renderBaris = r =>
     '<tr>' +
@@ -1645,15 +1646,17 @@ async function muatRiwayatAbsensiDetail() {
       '<td class="muted">' + r.bagianKerja + '</td>' +
       '<td class="mono">' + (r.jamMasuk || '-') + '</td>' +
       '<td>' + (r.menitTelat === null ? '-' : (r.menitTelat === 0 ? '<span class="muted">Tepat waktu</span>' : '<b style="color:var(--red);">' + r.menitTelat + ' menit</b>')) + '</td>' +
+      selKeterangan(r.keteranganMasuk) +
       '<td>' + (r.jarakMasuk !== null ? (r.jarakMasuk + ' m dari ' + r.namaLokasiMasuk) : '-') + '</td>' +
       '<td class="mono">' + (r.akurasiMasuk != null ? ('±' + r.akurasiMasuk + ' m') : '-') + '</td>' +
       '<td>' + (r.fotoMasukUrl ? '<a href="' + r.fotoMasukUrl + '" target="_blank" rel="noopener"><img class="foto-thumb" src="' + r.fotoMasukUrl + '" alt="Foto masuk ' + r.nama + '" loading="lazy"></a>' : '-') + '</td>' +
       '<td class="mono">' + (r.jamKeluar || '-') + '</td>' +
+      selKeterangan(r.keteranganKeluar) +
       '<td>' + (r.jarakKeluar !== null ? (r.jarakKeluar + ' m dari ' + r.namaLokasiKeluar) : '-') + '</td>' +
       '<td class="mono">' + (r.akurasiKeluar != null ? ('±' + r.akurasiKeluar + ' m') : '-') + '</td>' +
       '<td>' + (r.fotoKeluarUrl ? '<a href="' + r.fotoKeluarUrl + '" target="_blank" rel="noopener"><img class="foto-thumb" src="' + r.fotoKeluarUrl + '" alt="Foto keluar ' + r.nama + '" loading="lazy"></a>' : '-') + '</td>' +
     '</tr>';
-  tbody.innerHTML = daftar.length ? gabungDenganPemisah(daftar, 12, renderBaris, 'Karyawan Nonaktif') : '<tr><td colspan="12" class="muted">Belum ada data absensi pada periode ini.</td></tr>';
+  tbody.innerHTML = daftar.length ? gabungDenganPemisah(daftar, 14, renderBaris, 'Karyawan Nonaktif') : '<tr><td colspan="14" class="muted">Belum ada data absensi pada periode ini.</td></tr>';
 }
 
 function statTile(num, label) {
@@ -3733,9 +3736,11 @@ document.getElementById('btn-unduh-rekap').addEventListener('click', async () =>
   const rows = daftar.map(r => ({
     Tanggal: r.tanggal, Nama: r.nama, 'Status Karyawan': r.status === 'nonaktif' ? 'Nonaktif' : 'Aktif', 'Bagian Kerja': r.bagianKerja,
     'Jam Masuk': r.jamMasuk || '', 'Telat (menit)': r.menitTelat != null ? r.menitTelat : '',
+    'Keterangan Datang': r.keteranganMasuk || '',
     'Lokasi Masuk': r.namaLokasiMasuk, 'Jarak Masuk (m)': r.jarakMasuk != null ? r.jarakMasuk : '',
     'Akurasi GPS Masuk (m)': r.akurasiMasuk != null ? r.akurasiMasuk : '', 'Foto Masuk': r.fotoMasukUrl || '',
     'Jam Keluar': r.jamKeluar || '',
+    'Keterangan Pulang': r.keteranganKeluar || '',
     'Lokasi Keluar': r.namaLokasiKeluar, 'Jarak Keluar (m)': r.jarakKeluar != null ? r.jarakKeluar : '',
     'Akurasi GPS Keluar (m)': r.akurasiKeluar != null ? r.akurasiKeluar : '', 'Foto Keluar': r.fotoKeluarUrl || '',
   }));

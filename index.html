@@ -609,6 +609,8 @@
     <div class="cam-wrap" id="presensi-camwrap"><video id="presensi-video" autoplay playsinline muted></video><button class="cam-flip" id="btn-flip-presensi" type="button">🔄</button></div>
     <canvas id="presensi-canvas" class="hidden"></canvas>
     <img id="presensi-shot" class="cam-shot hidden">
+    <label for="presensi-keterangan" id="presensi-keterangan-label">Keterangan Datang (opsional)</label>
+    <textarea id="presensi-keterangan" rows="2" maxlength="200"></textarea>
     <div class="cam-actions" id="presensi-shoot-wrap">
       <button class="btn btn-navy" id="btn-shoot-presensi">📸 Ambil Foto & Kirim</button>
     </div>
@@ -1912,9 +1914,12 @@ async function muatRiwayatInline() {
     box.innerHTML = '<div class="empty-state"><div class="big">📭</div>Belum ada riwayat absensi.</div>';
     return;
   }
+  const aman = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const barisKet = (label, isi) => isi ? '<div class="muted" style="font-size:12px; overflow-wrap:anywhere;">' + label + ': ' + aman(isi) + '</div>' : '';
   box.innerHTML = res.riwayat.map(r =>
     '<div class="riwayat-row"><span class="tgl">' + r.tanggal + '</span>' +
-    '<span class="jam">Masuk ' + (r.jamMasuk || '-') + ' &nbsp;·&nbsp; Pulang ' + (r.jamPulang || '-') + '</span></div>'
+    '<span class="jam">Masuk ' + (r.jamMasuk || '-') + ' &nbsp;·&nbsp; Pulang ' + (r.jamPulang || '-') + '</span></div>' +
+    barisKet('Ket. datang', r.keteranganMasuk) + barisKet('Ket. pulang', r.keteranganPulang)
   ).join('');
 }
 document.getElementById('btn-riwayat').addEventListener('click', () => {
@@ -2302,6 +2307,10 @@ function bukaModalPresensi(jenis) {
   presensiJenis = jenis;
   presensiFotoB64 = null;
   document.getElementById('presensi-modal-title').textContent = jenis === 'CLOCK IN' ? 'Presensi Masuk' : 'Presensi Pulang';
+  document.getElementById('presensi-keterangan-label').textContent = jenis === 'CLOCK IN' ? 'Keterangan Datang (opsional)' : 'Keterangan Pulang (opsional)';
+  const isianKeterangan = document.getElementById('presensi-keterangan');
+  isianKeterangan.value = '';
+  isianKeterangan.placeholder = jenis === 'CLOCK IN' ? 'Contoh: terlambat karena ban bocor' : 'Contoh: lembur sampai pekerjaan selesai';
   document.getElementById('presensi-shot').classList.add('hidden');
   document.getElementById('presensi-camwrap').classList.remove('hidden');
   document.getElementById('presensi-shoot-wrap').classList.remove('hidden');
@@ -2344,7 +2353,8 @@ document.getElementById('btn-kirim-presensi').addEventListener('click', async ()
   const payload = {
     nama: sesi.nama, pin: sesi.pin, jenisAbsen: presensiJenis,
     fotoBase64: presensiFotoB64, mimeType: 'image/jpeg',
-    lat: posisiTerkini.lat, lng: posisiTerkini.lng, akurasi: posisiTerkini.akurasi
+    lat: posisiTerkini.lat, lng: posisiTerkini.lng, akurasi: posisiTerkini.akurasi,
+    keterangan: document.getElementById('presensi-keterangan').value.trim()
   };
   const res = await api('simpanAbsen', payload);
   setBusy(btn, false, '', 'Kirim');
